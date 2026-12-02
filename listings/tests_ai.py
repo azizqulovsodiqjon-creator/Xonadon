@@ -193,3 +193,114 @@ class StatusTests(AiTestBase):
             d = self.client.get('/api/ai/status/').json()
         self.assertFalse(d['configured'])
         self.assertTrue(d['features']['price'])
+
+
+def _only(**env):
+    """Environment with just these AI settings (the base class adds an OpenAI key by default)."""
+    clean = {k: '' for k in ('OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_TEXT_MODEL', 'AI_API_KEY', 'AI_PROVIDER', 'AI_MODEL',
+                             'AI_BASE_URL', 'AI2_API_KEY', 'AI2_PROVIDER', 'AI2_MODEL', 'AI2_BASE_URL')}
+    clean.update(env)
+    return mock.patch.dict(os.environ, clean)
+
+
+def _answer(text):
+    return {'choices': [{'message': {'content': text}}]}
+
+
+def _http_error(status):
+    err = ai.AIError(f'HTTP {status}')
+    err.status = status
+    return err
+
+
+class ProviderTests(AiTestBase):
+    def test_service_is_recognised_from_the_key(self):
+        with _only(AI_API_KEY='gsk_abc', AI2_API_KEY='AIzaXYZ', OPENAI_API_KEY='sk-old'):
+            found = ai.providers()
+        self.assertEqual([p['name'] for p in found], ['groq', 'gemini', 'openai'])
+        self.assertEqual(found[0]['base'], 'https://api.groq.com/openai/v1')
+        self.assertIn('generativelanguage.googleapis.com', found[1]['base'])
+
+    def test_model_and_address_can_be_overridden(self):
+        with _only(AI_API_KEY='key', AI_PROVIDER='groq', AI_MODEL='some-model', AI_BASE_URL='https://example.test/v1/'):
+            p = ai.providers()[0]
+        self.assertEqual((p['name'], p['model'], p['base']), ('groq', 'some-model', 'https://example.test/v1'))
+
+    def test_status_is_on_with_a_free_key_only(self):
+        with _only(AI_API_KEY='gsk_abc'):
+            self.assertTrue(self.client.get('/api/ai/status/').json()['configured'])
+        with _only():
+            self.assertFalse(self.client.get('/api/ai/status/').json()['configured'])
+
+    def test_second_service_answers_when_the_first_is_out_of_allowance(self):
+        calls = []
+
+        def fake(path, payload, timeout=60, provider=None):
+            calls.append(provider['name'])
+            if provider['name'] == 'groq':
+                raise _http_error(429)
+            return _answer('salom')
+
+        with _only(AI_API_KEY='gsk_abc', AI2_API_KEY='AIzaXYZ'), mock.patch.object(ai, 'post_json', side_effect=fake):
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'salom')
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'salom')
+        # the first service is skipped for a while after it reported its limit
+        self.assertEqual(calls, ['groq', 'gemini', 'gemini'])
+
+    def test_all_services_failing_raises(self):
+        with _only(AI_API_KEY='gsk_abc'), mock.patch.object(ai, 'post_json', side_effect=_http_error(500)):
+            with self.assertRaises(ai.AIError):
+                ai.chat([{'role': 'user', 'content': 'hi'}])
+
+    def test_asks_again_without_optional_fields_after_a_400(self):
+        seen = []
+
+        def fake(path, payload, timeout=60, provider=None):
+            seen.append(payload)
+            if 'response_format' in payload or 'reasoning_effort' in payload:
+                raise _http_error(400)
+            return _answer('```json\n{"a": 1}\n```')
+
+        with _only(AI_API_KEY='AIzaXYZ'), mock.patch.object(ai, 'post_json', side_effect=fake):
+            self.assertEqual(json.loads(ai.chat([{'role': 'user', 'content': 'json'}], json_mode=True)), {'a': 1})
+        self.assertEqual(len(seen), 2)
+        self.assertNotIn('response_format', seen[1])
+
+    def test_empty_answer_moves_on_to_the_next_service(self):
+        def fake(path, payload, timeout=60, provider=None):
+            return _answer('' if provider['name'] == 'gemini' else 'ok')
+
+        with _only(AI_API_KEY='AIzaXYZ', AI2_API_KEY='gsk_abc'), mock.patch.object(ai, 'post_json', side_effect=fake):
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'ok')
+
+
+class FreeModerationTests(AiTestBase):
+    def setUp(self):
+        super().setUp()
+        self.sync = mock.patch.dict(os.environ, {'AI_REVIEW_SYNC': '1'})
+        self.sync.start()
+        self.addCleanup(self.sync.stop)
+
+    def test_listing_is_checked_by_the_chat_model_when_the_service_is_not_openai(self):
+        chat_answer = '{"flagged": true, "categories": ["harassment", "made-up"]}'
+        with _only(AI_API_KEY='gsk_abc', AI_REVIEW_SYNC='1'), mock.patch.object(ai, 'chat', return_value=chat_answer) as chat:
+            with mock.patch.object(ai, 'post_json') as pj:
+                l = _listing(desc='Yomon matn')
+        l.refresh_from_db()
+        self.assertEqual(l.ai_review['status'], 'flagged')
+        self.assertIn('Haqorat', ' | '.join(l.ai_review['reasons']))
+        self.assertNotIn('made-up', ' | '.join(l.ai_review['reasons']))
+        self.assertTrue(chat.called)
+        self.assertFalse(pj.called)
+
+    def test_clean_listing_stays_ok(self):
+        with _only(AI_API_KEY='AIzaXYZ', AI_REVIEW_SYNC='1'), mock.patch.object(ai, 'chat', return_value='{"flagged": false, "categories": []}'):
+            l = _listing(desc="Yaxshi kvartira, hamma sharoitlari bor.")
+        l.refresh_from_db()
+        self.assertEqual(l.ai_review['status'], 'ok')
+
+    def test_a_broken_answer_does_not_flag_or_crash(self):
+        with _only(AI_API_KEY='gsk_abc', AI_REVIEW_SYNC='1'), mock.patch.object(ai, 'chat', return_value='not json'):
+            l = _listing(desc="Yaxshi kvartira, hamma sharoitlari bor.")
+        l.refresh_from_db()
+        self.assertEqual(l.ai_review['status'], 'ok')
