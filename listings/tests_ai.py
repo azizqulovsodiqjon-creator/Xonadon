@@ -273,6 +273,37 @@ class ProviderTests(AiTestBase):
         with _only(AI_API_KEY='AIzaXYZ', AI2_API_KEY='gsk_abc'), mock.patch.object(ai, 'post_json', side_effect=fake):
             self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'ok')
 
+    def test_thinking_model_gets_more_room_after_an_empty_answer(self):
+        budgets = []
+
+        def fake(path, payload, timeout=60, provider=None):
+            budgets.append(payload['max_tokens'])
+            return _answer('' if len(budgets) == 1 else 'javob')
+
+        with _only(AI_API_KEY='gsk_abc'), mock.patch.object(ai, 'post_json', side_effect=fake):
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}], max_tokens=20), 'javob')
+        self.assertEqual(len(budgets), 2)
+        self.assertGreaterEqual(budgets[1], 1500)
+        self.assertGreater(budgets[1], budgets[0])
+
+    def test_a_model_that_is_gone_is_replaced_and_remembered(self):
+        used = []
+
+        def fake_post(path, payload, timeout=60, provider=None):
+            used.append(payload['model'])
+            if payload['model'] == 'old-model':
+                raise _http_error(404)
+            return _answer('salom')
+
+        models = {'data': [{'id': 'whisper-large'}, {'id': 'some/other-model'}, {'id': 'openai/gpt-oss-120b'}, {'id': 'old-model'}]}
+        with _only(AI_API_KEY='gsk_abc', AI_MODEL='old-model'), mock.patch.object(ai, 'post_json', side_effect=fake_post), \
+                mock.patch.object(ai, 'get_json', return_value=models) as listed:
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'salom')
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'salom')
+        # the preferred model is tried first, speech models are never tried, and the choice is kept
+        self.assertEqual(used, ['old-model', 'openai/gpt-oss-120b', 'openai/gpt-oss-120b'])
+        self.assertEqual(listed.call_count, 1)
+
 
 class RequestHeaderTests(AiTestBase):
     def test_requests_name_their_client_and_carry_the_key(self):
