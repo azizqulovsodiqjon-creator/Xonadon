@@ -127,8 +127,14 @@ def _is_openai(provider):
     return 'api.openai.com' in provider['base']
 
 
+# Some services (Groq, behind Cloudflare) refuse Python's default "Python-urllib" client name
+# with "403 error code: 1010" before the key is even looked at, so every request names itself.
+USER_AGENT = 'site-ai-client/1.0'
+
+
 def _send(req, timeout, provider):
     req.add_header('Authorization', f"Bearer {provider['key']}")
+    req.add_header('User-Agent', USER_AGENT)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode('utf-8'))

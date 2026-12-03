@@ -274,6 +274,31 @@ class ProviderTests(AiTestBase):
             self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'ok')
 
 
+class RequestHeaderTests(AiTestBase):
+    def test_requests_name_their_client_and_carry_the_key(self):
+        seen = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return json.dumps(_answer('ok')).encode('utf-8')
+
+        def fake_urlopen(req, timeout=None):
+            seen.update({k.lower(): v for k, v in req.header_items()})
+            return FakeResponse()
+
+        with _only(AI_API_KEY='gsk_abc'), mock.patch.object(ai.urllib.request, 'urlopen', side_effect=fake_urlopen):
+            self.assertEqual(ai.chat([{'role': 'user', 'content': 'hi'}]), 'ok')
+        self.assertEqual(seen['user-agent'], ai.USER_AGENT)
+        self.assertNotIn('python-urllib', seen['user-agent'].lower())
+        self.assertEqual(seen['authorization'], 'Bearer gsk_abc')
+
+
 class FreeModerationTests(AiTestBase):
     def setUp(self):
         super().setUp()
