@@ -76,7 +76,9 @@ PRESETS = {
     # tokens_x: Gemini counts its hidden "thinking" against max_tokens, so it gets more room.
     'gemini': {'base': 'https://generativelanguage.googleapis.com/v1beta/openai', 'model': 'gemini-2.5-flash-lite',
                'extra': {'reasoning_effort': 'none'}, 'tokens_x': 4},
-    'groq': {'base': 'https://api.groq.com/openai/v1', 'model': 'llama-3.3-70b-versatile'},
+    # gpt-oss "thinks" before it answers and the thinking is counted too: keep it short, leave room.
+    'groq': {'base': 'https://api.groq.com/openai/v1', 'model': 'openai/gpt-oss-120b',
+             'extra': {'reasoning_effort': 'low'}, 'tokens_x': 4},
     'openrouter': {'base': 'https://openrouter.ai/api/v1', 'model': 'meta-llama/llama-3.3-70b-instruct:free'},
     'openai': {'base': 'https://api.openai.com/v1', 'model': 'gpt-4o-mini'},
 }
@@ -179,10 +181,8 @@ def _rest_key(provider):
     return 'ai:rest:' + hashlib.sha1(f"{provider['base']}|{provider['key']}".encode('utf-8')).hexdigest()[:16]
 
 
-def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
-    """One question to one service. Raises AIError."""
-    plain = {'model': provider['model'], 'messages': messages, 'temperature': temperature,
-             'max_tokens': max_tokens * provider.get('tokens_x', 1)}
+def _complete(provider, messages, json_mode, max_tokens, temperature):
+    plain = {'model': provider['model'], 'messages': messages, 'temperature': temperature, 'max_tokens': max_tokens}
     payload = dict(plain, **provider.get('extra') or {})
     if json_mode:
         payload['response_format'] = {'type': 'json_object'}
@@ -197,11 +197,61 @@ def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
         text = (data['choices'][0]['message']['content'] or '').strip()
     except (KeyError, IndexError, TypeError) as exc:
         raise AIError(f"{provider['name']}: unexpected answer") from exc
-    if json_mode:
-        text = _strip_fence(text)
+    return _strip_fence(text) if json_mode else text
+
+
+def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
+    """One question to one service. Raises AIError."""
+    budget = max_tokens * provider.get('tokens_x', 1)
+    text = _complete(provider, messages, json_mode, budget, temperature)
+    if not text:
+        # A "thinking" model can spend the whole allowance before it writes a word: give it more, once.
+        text = _complete(provider, messages, json_mode, max(1500, budget * 4), temperature)
     if not text:
         raise AIError(f"{provider['name']}: empty answer")
     return text
+
+
+# Which model names to prefer when a service's configured model is gone (first match wins).
+PREFER_MODELS = {
+    'gemini': ['flash-lite', 'flash'],
+    'groq': ['gpt-oss-120b', 'llama-3.3-70b', '70b', 'gpt-oss-20b', 'qwen', 'llama'],
+    'openrouter': [':free'],
+    'openai': ['gpt-4o-mini', 'mini'],
+}
+NOT_CHAT_MODELS = ('embed', 'whisper', 'tts', 'audio', 'image', 'guard', 'live', 'imagen', 'veo', 'aqa', 'orpheus', 'speech')
+
+
+def model_ids(provider):
+    """Chat models the key can use, best guesses first."""
+    data = get_json('/models', provider=provider)
+    ids = [str(m.get('id', '')).replace('models/', '') for m in (data.get('data') or []) if isinstance(m, dict)]
+    ids = [i for i in ids if i and not any(x in i.lower() for x in NOT_CHAT_MODELS)]
+    first = []
+    for word in PREFER_MODELS.get(provider['name'], []):
+        first += [i for i in ids if word in i.lower() and i not in first]
+    return first + [i for i in ids if i not in first]
+
+
+def _model_key(provider):
+    return 'ai:model:' + hashlib.sha1(f"{provider['base']}|{provider['key']}|{provider['model']}".encode('utf-8')).hexdigest()[:16]
+
+
+def _ask_other_model(provider, messages, **kw):
+    """The configured model no longer exists: find one that answers and remember it for a day."""
+    last = AIError(f"{provider['name']}: no usable model")
+    for model in model_ids(provider)[:5]:
+        if model == provider['model']:
+            continue
+        try:
+            text = ask(dict(provider, model=model), messages, **kw)
+        except AIError as exc:
+            last = exc
+            continue
+        cache.set(_model_key(provider), model, 60 * 60 * 24)
+        print(f"[ai] {provider['name']}: model {provider['model']} is gone, using {model}")
+        return text
+    raise last
 
 
 def chat(messages, json_mode=False, max_tokens=500, temperature=0.3):
@@ -211,8 +261,16 @@ def chat(messages, json_mode=False, max_tokens=500, temperature=0.3):
         if cache.get(_rest_key(provider)):
             last = AIError(f"{provider['name']}: resting after a limit or key error")
             continue
+        kw = {'json_mode': json_mode, 'max_tokens': max_tokens, 'temperature': temperature}
+        remembered = cache.get(_model_key(provider))
         try:
-            return ask(provider, messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
+            try:
+                return ask(dict(provider, model=remembered) if remembered else provider, messages, **kw)
+            except AIError as exc:
+                if exc.status != 404:
+                    raise
+                cache.delete(_model_key(provider))
+                return _ask_other_model(provider, messages, **kw)
         except AIError as exc:
             last = exc
             print(f"[ai] {provider['name']} ({provider['model']}): {exc}")
