@@ -1,7 +1,7 @@
 """
-OpenAI helpers for Jizzax-Joy.
+AI helpers for Jizzax-Joy.
 
-Four features, all optional (the site works without OPENAI_API_KEY):
+Four features, all optional (the site works with no AI key at all):
 
 1. price_estimate  - a market price range computed from comparable listings
                      already on the site (same deal/type, similar rooms/area,
@@ -11,16 +11,28 @@ Four features, all optional (the site works without OPENAI_API_KEY):
 3. assistant       - buyers type what they want in plain words; the AI turns
                      it into filters and the server finds matching listings.
 4. moderation      - every new/edited listing is checked in the background
-                     (OpenAI moderation + simple rules); suspicious ones show
-                     up in the admin panel's "AI tekshiruv" tab. Nothing is
-                     deleted automatically.
+                     (AI check + simple rules); suspicious ones show up in
+                     the admin panel's "AI tekshiruv" tab. Nothing is deleted
+                     automatically.
+
+Any service with an OpenAI-compatible API works, including free ones
+(Groq, Google Gemini, OpenRouter). Up to three are tried in order, so when
+a free service runs out of its allowance the next one answers instead.
 
 Settings (environment):
-    OPENAI_API_KEY         required for the AI parts
-    OPENAI_TEXT_MODEL      default gpt-4o-mini
-    OPENAI_BASE_URL        default https://api.openai.com/v1
+    AI_API_KEY             first service. Its kind is recognised from the key
+                           (gsk_... Groq, AIza... Gemini, sk-or-... OpenRouter)
+                           or set it with AI_PROVIDER=groq|gemini|openrouter|openai
+    AI_MODEL, AI_BASE_URL  optional overrides for the first service
+    AI2_API_KEY, AI2_PROVIDER, AI2_MODEL, AI2_BASE_URL
+                           optional second (backup) service
+    OPENAI_API_KEY, OPENAI_TEXT_MODEL, OPENAI_BASE_URL
+                           the original settings; still work and are tried last
     AI_LIMIT_DESCRIBE / AI_LIMIT_CHAT / AI_LIMIT_PRICE
                            per user (or per IP) per day
+
+`python manage.py ai_check` shows which services are connected and whether
+their models answer.
 """
 import hashlib
 import json
@@ -56,53 +68,153 @@ NOT_CONFIGURED = "AI hozircha ulanmagan."
 
 
 class AIError(Exception):
-    pass
+    status = None  # HTTP status of the failed call, when there was one
 
 
-# ------------------------------------------------------------------ OpenAI plumbing
+# ------------------------------------------------------------------ AI services
+PRESETS = {
+    # tokens_x: Gemini counts its hidden "thinking" against max_tokens, so it gets more room.
+    'gemini': {'base': 'https://generativelanguage.googleapis.com/v1beta/openai', 'model': 'gemini-2.5-flash-lite',
+               'extra': {'reasoning_effort': 'none'}, 'tokens_x': 4},
+    'groq': {'base': 'https://api.groq.com/openai/v1', 'model': 'llama-3.3-70b-versatile'},
+    'openrouter': {'base': 'https://openrouter.ai/api/v1', 'model': 'meta-llama/llama-3.3-70b-instruct:free'},
+    'openai': {'base': 'https://api.openai.com/v1', 'model': 'gpt-4o-mini'},
+}
+
+
+def _guess_provider(key):
+    if key.startswith('gsk_'):
+        return 'groq'
+    if key.startswith('AIza'):
+        return 'gemini'
+    if key.startswith('sk-or-'):
+        return 'openrouter'
+    return 'openai'
+
+
+def providers():
+    """The connected AI services, in the order they are tried."""
+    out = []
+    for prefix in ('AI', 'AI2'):
+        key = os.environ.get(f'{prefix}_API_KEY', '').strip()
+        if not key:
+            continue
+        name = os.environ.get(f'{prefix}_PROVIDER', '').strip().lower() or _guess_provider(key)
+        preset = PRESETS.get(name, PRESETS['openai'])
+        out.append({'name': name, 'slot': prefix, 'key': key,
+                    'base': (os.environ.get(f'{prefix}_BASE_URL', '').strip() or preset['base']).rstrip('/'),
+                    'model': os.environ.get(f'{prefix}_MODEL', '').strip() or preset['model'],
+                    'extra': dict(preset.get('extra') or {}), 'tokens_x': preset.get('tokens_x', 1)})
+    key = os.environ.get('OPENAI_API_KEY', '').strip()
+    if key:
+        out.append({'name': 'openai', 'slot': 'OPENAI', 'key': key,
+                    'base': (os.environ.get('OPENAI_BASE_URL', '').strip() or PRESETS['openai']['base']).rstrip('/'),
+                    'model': os.environ.get('OPENAI_TEXT_MODEL', '').strip() or PRESETS['openai']['model'],
+                    'extra': {}, 'tokens_x': 1})
+    return out
+
+
 def api_key():
-    return os.environ.get('OPENAI_API_KEY', '').strip()
+    found = providers()
+    return found[0]['key'] if found else ''
 
 
 def configured():
-    return bool(api_key())
+    return bool(providers())
 
 
-def _base():
-    return os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1').rstrip('/')
+def _is_openai(provider):
+    return 'api.openai.com' in provider['base']
 
 
-def _text_model():
-    return os.environ.get('OPENAI_TEXT_MODEL', 'gpt-4o-mini')
-
-
-def _send(req, timeout):
-    req.add_header('Authorization', f'Bearer {api_key()}')
+def _send(req, timeout, provider):
+    req.add_header('Authorization', f"Bearer {provider['key']}")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode('utf-8'))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode('utf-8', 'replace')[:500]
-        raise AIError(f'OpenAI HTTP {exc.code}: {body}') from exc
+        err = AIError(f"{provider['name']} HTTP {exc.code}: {body}")
+        err.status = exc.code
+        raise err from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise AIError(f'OpenAI unreachable: {exc}') from exc
+        raise AIError(f"{provider['name']} unreachable: {exc}") from exc
 
 
-def post_json(path, payload, timeout=60):
-    req = urllib.request.Request(f'{_base()}{path}', data=json.dumps(payload).encode('utf-8'),
+def _first_provider():
+    found = providers()
+    if not found:
+        raise AIError(NOT_CONFIGURED)
+    return found[0]
+
+
+def post_json(path, payload, timeout=60, provider=None):
+    provider = provider or _first_provider()
+    req = urllib.request.Request(f"{provider['base']}{path}", data=json.dumps(payload).encode('utf-8'),
                                  headers={'Content-Type': 'application/json'}, method='POST')
-    return _send(req, timeout)
+    return _send(req, timeout, provider)
+
+
+def get_json(path, timeout=30, provider=None):
+    provider = provider or _first_provider()
+    return _send(urllib.request.Request(f"{provider['base']}{path}", method='GET'), timeout, provider)
+
+
+def _strip_fence(text):
+    """Some models wrap JSON in ```json ... ``` even when asked not to."""
+    t = (text or '').strip()
+    if t.startswith('```'):
+        t = re.sub(r'^```[a-zA-Z]*\s*', '', t)
+        t = re.sub(r'\s*```$', '', t)
+    return t.strip()
+
+
+def _rest_key(provider):
+    return 'ai:rest:' + hashlib.sha1(f"{provider['base']}|{provider['key']}".encode('utf-8')).hexdigest()[:16]
+
+
+def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
+    """One question to one service. Raises AIError."""
+    plain = {'model': provider['model'], 'messages': messages, 'temperature': temperature,
+             'max_tokens': max_tokens * provider.get('tokens_x', 1)}
+    payload = dict(plain, **provider.get('extra') or {})
+    if json_mode:
+        payload['response_format'] = {'type': 'json_object'}
+    try:
+        data = post_json('/chat/completions', payload, provider=provider)
+    except AIError as exc:
+        # A model that does not know one of the optional fields answers 400: ask again without them.
+        if exc.status != 400 or payload == plain:
+            raise
+        data = post_json('/chat/completions', plain, provider=provider)
+    try:
+        text = (data['choices'][0]['message']['content'] or '').strip()
+    except (KeyError, IndexError, TypeError) as exc:
+        raise AIError(f"{provider['name']}: unexpected answer") from exc
+    if json_mode:
+        text = _strip_fence(text)
+    if not text:
+        raise AIError(f"{provider['name']}: empty answer")
+    return text
 
 
 def chat(messages, json_mode=False, max_tokens=500, temperature=0.3):
-    payload = {'model': _text_model(), 'messages': messages, 'max_tokens': max_tokens, 'temperature': temperature}
-    if json_mode:
-        payload['response_format'] = {'type': 'json_object'}
-    data = post_json('/chat/completions', payload)
-    try:
-        return (data['choices'][0]['message']['content'] or '').strip()
-    except (KeyError, IndexError, TypeError) as exc:
-        raise AIError('Unexpected OpenAI answer') from exc
+    """Asks the connected services in order and returns the first answer."""
+    last = AIError(NOT_CONFIGURED)
+    for provider in providers():
+        if cache.get(_rest_key(provider)):
+            last = AIError(f"{provider['name']}: resting after a limit or key error")
+            continue
+        try:
+            return ask(provider, messages, json_mode=json_mode, max_tokens=max_tokens, temperature=temperature)
+        except AIError as exc:
+            last = exc
+            print(f"[ai] {provider['name']} ({provider['model']}): {exc}")
+            if exc.status == 429:
+                cache.set(_rest_key(provider), 1, 60)       # out of allowance: skip it for a minute
+            elif exc.status in (401, 403):
+                cache.set(_rest_key(provider), 1, 600)      # bad or blocked key
+    raise last
 
 
 # ------------------------------------------------------------------ shared helpers
@@ -501,11 +613,37 @@ MOD_CATEGORIES = {'harassment': 'Haqorat', 'hate': 'Nafrat', 'sexual': 'Odobsiz'
                   'self-harm': "O'ziga zarar", 'illicit': 'Noqonuniy'}
 
 
+MOD_SYSTEM = (
+    "You review real-estate listings for a marketplace in Uzbekistan; the text is Uzbek or Russian. "
+    "Answer with JSON only: {\"flagged\": true or false, \"categories\": [...]}. "
+    "Allowed categories: harassment, hate, sexual, violence, self-harm, illicit. "
+    "Flag only clear cases: insults or threats, hate speech, sexual content, violence, self-harm, "
+    "illegal goods or services. An ordinary text about selling or renting a property is not flagged."
+)
+
+
+def _moderate(text):
+    """{'flagged': bool, 'categories': {name: True}} from the first connected service."""
+    first = _first_provider()
+    if _is_openai(first):
+        data = post_json('/moderations', {'model': 'omni-moderation-latest', 'input': text}, timeout=30)
+        return (data.get('results') or [{}])[0]
+    raw = chat([{'role': 'system', 'content': MOD_SYSTEM}, {'role': 'user', 'content': text}],
+               json_mode=True, max_tokens=120, temperature=0)
+    try:
+        answer = json.loads(raw)
+    except ValueError as exc:
+        raise AIError('moderation answer is not JSON') from exc
+    if not isinstance(answer, dict):
+        raise AIError('moderation answer is not an object')
+    cats = [c for c in (answer.get('categories') or []) if isinstance(c, str) and c.split('/')[0] in MOD_CATEGORIES]
+    return {'flagged': bool(answer.get('flagged')), 'categories': {c: True for c in cats}}
+
+
 def ai_checks(listing):
     reasons = []
     text = f'{listing.title}\n{listing.desc}'[:4000]
-    data = post_json('/moderations', {'model': 'omni-moderation-latest', 'input': text}, timeout=30)
-    result = (data.get('results') or [{}])[0]
+    result = _moderate(text)
     if result.get('flagged'):
         cats = [k for k, v in (result.get('categories') or {}).items() if v]
         names = sorted({MOD_CATEGORIES.get(c.split('/')[0], c) for c in cats})
