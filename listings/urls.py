@@ -1,6 +1,6 @@
 from django.urls import path, re_path, include
 from rest_framework.routers import DefaultRouter
-from . import ai, views, uzpay, legal, transfer
+from . import ai, importer, views, uzpay, legal, transfer
 from .views import ListingViewSet, ProfileViewSet
 
 router = DefaultRouter()
@@ -83,5 +83,9 @@ urlpatterns = [
     path('api/ai/assistant/', ai.assistant, name='ai-assistant'),
     path('api/admin/ai-reviews/', ai.admin_ai_reviews, name='admin-ai-reviews'),
     path('api/admin/ai-reviews/<int:listing_id>/decide/', ai.admin_ai_review_decide, name='admin-ai-review-decide'),
+    path('api/admin/imports/', importer.admin_imports, name='admin-imports'),
+    path('api/admin/imports/source/', importer.admin_import_source, name='admin-import-source'),
+    path('api/admin/imports/run/', importer.admin_import_run, name='admin-import-run'),
+    path('api/admin/imports/<int:item_id>/decide/', importer.admin_import_decide, name='admin-import-decide'),
     path('api/', include(router.urls)),
 ]

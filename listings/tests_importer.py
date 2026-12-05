@@ -1,0 +1,343 @@
+import io
+import json
+import os
+from datetime import timedelta
+from unittest import mock
+
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.test import TestCase
+from django.utils import timezone
+from PIL import Image
+
+from . import ai, importer
+from .models import ImportedPost, ImportSource, Listing, ListingImage
+
+
+def _post_html(post_id, text, photos=2, when=None, channel='jizzax_uy'):
+    when = (when or timezone.now() - timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%S+00:00')
+    wraps = ''.join(
+        f'<a class="tgme_widget_message_photo_wrap x{n}" href="https://t.me/{channel}/{post_id}" '
+        f"style=\"width:400px;background-image:url('https://cdn4.telesco.pe/file/photo{post_id}_{n}.jpg')\"></a>"
+        for n in range(photos))
+    return (f'<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" '
+            f'data-post="{channel}/{post_id}">{wraps}'
+            f'<div class="tgme_widget_message_text js-message_text" dir="auto">{text}</div>'
+            f'<a class="tgme_widget_message_date" href="https://t.me/{channel}/{post_id}">'
+            f'<time datetime="{when}" class="time">10:00</time></a></div></div>')
+
+
+def _page(*posts, title='Jizzax uy bozori'):
+    return (f'<html><head><meta property="og:title" content="{title}"></head><body>'
+            f'<div class="tgme_channel_info"></div>{"".join(posts)}</body></html>')
+
+
+FLAT_TEXT = ('Квартира сотилади ❗️<br>📐 96 м²<br>🚪 4 хона<br>🏬 4-қават<br>💰 Нархи 29 000$ келишилади<br>'
+             '☎️ +998 90 123-45-67<br>#Олмазор сити, 37-уй<br>🏠| <a href="https://t.me/jizzax_uy">@JIZZAX_UY</a>')
+FLAT_AI = {
+    'is_listing': True, 'deal': 'sotuv', 'type_key': 'kvartira', 'price': 29000, 'currency': 'ye', 'rooms': 4,
+    'area': 96, 'land_sotix': None, 'floor': '4', 'district': 'Jizzax shahri', 'address': 'Олмазор сити, 37-уй',
+    'map_query': 'Olmazor City', 'repair': '', 'new_building': False, 'mortgage': False, 'owner': False,
+    'title': 'Olmazor Cityda 4 xonali kvartira sotiladi',
+    'desc': "Olmazor City hududida 4 xonali kvartira sotiladi. Maydoni 96 m², 4-qavatda joylashgan. Narxi kelishiladi.",
+}
+
+
+def _jpeg():
+    buf = io.BytesIO()
+    Image.new('RGB', (40, 30), (120, 140, 160)).save(buf, 'JPEG')
+    return buf.getvalue()
+
+
+class ParserTests(TestCase):
+    def test_posts_text_photos_and_date_are_read(self):
+        page = _page(_post_html(11, FLAT_TEXT, photos=3), _post_html(12, 'Salom', photos=0))
+        parsed = importer.parse_channel(page)
+        self.assertEqual(parsed['title'], 'Jizzax uy bozori')
+        first, second = parsed['posts']
+        self.assertEqual((first['id'], first['url']), (11, 'https://t.me/jizzax_uy/11'))
+        self.assertEqual(len(first['photos']), 3)
+        self.assertIn('29 000$', first['text'])
+        self.assertIn('\n', first['text'])          # <br> became a line break
+        self.assertNotIn('<', first['text'])
+        self.assertIsNotNone(first['posted_at'])
+        self.assertEqual(second['photos'], [])
+
+    def test_channel_names(self):
+        self.assertEqual(importer.clean_handle('@Jizzax_Uy'), 'Jizzax_Uy')
+        self.assertEqual(importer.clean_handle('https://t.me/s/jizzax_uy/55?x=1'), 'jizzax_uy')
+        self.assertEqual(importer.clean_handle('t.me/jizzax_uy'), 'jizzax_uy')
+        self.assertEqual(importer.clean_handle('https://evil.example/x'), '')
+        self.assertEqual(importer.clean_handle('ab'), '')
+
+    def test_phones_and_housing_filter(self):
+        self.assertEqual(importer.phones_in('тел 97 725-87-76, +998 (90) 123 45 67'), ['977258776', '901234567'])
+        self.assertEqual(importer.phones_in('нархи 2 500 000 сум, 96 м²'), [])
+        self.assertTrue(importer.worth_asking('Ижара бор 2хона Олмазор ситида нархи 2млн'))
+        self.assertFalse(importer.worth_asking('Iphone 13 pro max holati ideal, narxi 500$'))
+        self.assertFalse(importer.worth_asking('DIYDOR CHOYXONASI xizmatingizda! Konsertga chiptalar sotiladi'))
+        self.assertTrue(importer.worth_asking("Markazda do'kon sotiladi, 60 kvadrat"))
+        self.assertTrue(importer.worth_asking('Zomin tumanida 6 sotix yer sotiladi'))
+
+    def test_only_telegram_photo_servers_are_allowed(self):
+        self.assertTrue(importer._allowed_photo('https://cdn4.telesco.pe/file/a.jpg'))
+        self.assertFalse(importer._allowed_photo('http://cdn4.telesco.pe/file/a.jpg'))
+        self.assertFalse(importer._allowed_photo('https://telesco.pe.evil.example/a.jpg'))
+        self.assertFalse(importer._allowed_photo('https://169.254.169.254/latest'))
+
+
+class NormalizeTests(TestCase):
+    def test_complete_post_has_no_reasons(self):
+        f, reasons = importer.normalize(dict(FLAT_AI), importer._to_text(FLAT_TEXT))
+        self.assertEqual(reasons, [])
+        self.assertEqual((f['deal'], f['type_key'], f['price'], f['currency']), ('sotuv', 'kvartira', 29000, 'ye'))
+        self.assertEqual((f['rooms'], f['area'], f['floor'], f['phone']), (4, 96, '4', '901234567'))
+        self.assertEqual(f['title'], FLAT_AI['title'])
+
+    def test_missing_price_phone_and_district_are_named(self):
+        raw = dict(FLAT_AI, price=None, district='Toshkent')
+        f, reasons = importer.normalize(raw, 'Квартира сотилади 4 хона 96 м² 4-қават Олмазор сити')
+        self.assertEqual(len(reasons), 3)
+        self.assertEqual(f['phone'], '')
+        self.assertEqual(f['district'], '')
+
+    def test_invented_numbers_and_contacts_never_reach_the_listing(self):
+        raw = dict(FLAT_AI, desc="Ajoyib kvartira, maydoni 150 m², 7 ta xona. Tel: +998 90 123 45 67, @makler, https://t.me/x",
+                   title='7 xonali kvartira')
+        f, _ = importer.normalize(raw, importer._to_text(FLAT_TEXT))
+        self.assertNotIn('150', f['desc'])
+        self.assertNotIn('7 xona', f['title'] + f['desc'])
+        self.assertNotIn('@', f['desc'])
+        self.assertIn('96', f['desc'])               # rebuilt from the checked fields instead
+
+    def test_unreal_price_is_flagged(self):
+        _, reasons = importer.normalize(dict(FLAT_AI, price=29), importer._to_text(FLAT_TEXT))
+        self.assertTrue(any('Narx' in r for r in reasons))
+
+
+class RunTestBase(TestCase):
+    def setUp(self):
+        cache.clear()
+        env = mock.patch.dict(os.environ, {'OPENAI_API_KEY': 'sk-test'})
+        env.start()
+        self.addCleanup(env.stop)
+        self.source = ImportSource.objects.create(handle='jizzax_uy', title='Jizzax uy bozori')
+        self.fetched = []
+        self.pages = {'https://t.me/s/jizzax_uy': _page(_post_html(11, FLAT_TEXT))}
+        self.map_hit = [{'lat': '40.1234', 'lon': '67.8321', 'place_rank': 22}]
+        for target, value in ((importer, 'http_get'), (importer.time, 'sleep')):
+            patcher = mock.patch.object(target, value, side_effect=self._http if value == 'http_get' else None)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _http(self, url, timeout=25, limit=0):
+        self.fetched.append(url)
+        if url in self.pages:
+            return self.pages[url].encode('utf-8')
+        if 'nominatim' in url:
+            if 'q=Jizzax&' in url:               # the search for the town itself, not for a place inside it
+                return json.dumps([{'lat': '40.1332', 'lon': '67.8234', 'place_rank': 16}]).encode('utf-8')
+            return json.dumps(self.map_hit).encode('utf-8')
+        if 'telesco.pe' in url:
+            return _jpeg()
+        raise OSError('unexpected url ' + url)
+
+    def _run(self, answer=FLAT_AI, **kw):
+        with mock.patch.object(ai, 'chat', return_value=json.dumps(answer)) as chat:
+            summary = importer.run(**kw)
+        self.chat = chat
+        return summary
+
+
+class RunTests(RunTestBase):
+    def test_complete_post_is_published_by_itself(self):
+        summary = self._run()
+        self.assertEqual((summary['published'], summary['review']), (1, 0))
+        listing = Listing.objects.get()
+        self.assertEqual(listing.title, FLAT_AI['title'])
+        self.assertEqual((listing.price, listing.currency, listing.deal, listing.type_key), ('29000', 'ye', 'sotuv', 'kvartira'))
+        self.assertEqual((listing.rooms, listing.area, listing.district), (4, 96, 'Jizzax shahri'))
+        self.assertEqual(listing.phone, '+998901234567')
+        self.assertEqual(listing.seller, settings.SUPPORT_USERNAME)
+        self.assertAlmostEqual(listing.lat, 40.1234)
+        self.assertIn('Manba: Telegram, «Jizzax uy bozori» kanali.', listing.desc)
+        self.assertNotIn('@', listing.desc)
+        self.assertNotIn('http', listing.desc)
+        self.assertEqual(ListingImage.objects.filter(listing=listing).count(), 2)
+        item = ImportedPost.objects.get()
+        self.assertEqual((item.status, item.listing_id, item.external_id), ('published', listing.id, '11'))
+        self.assertEqual(ai.rule_checks(listing), [])       # the site's own checker finds nothing to flag
+
+    def test_same_post_is_not_taken_twice(self):
+        self._run()
+        summary = self._run()
+        self.assertEqual(summary['new'], 0)
+        self.chat.assert_not_called()
+        self.assertEqual(Listing.objects.count(), 1)
+
+    def test_same_ad_from_another_post_is_a_duplicate(self):
+        self._run()
+        self.pages['https://t.me/s/jizzax_uy'] = _page(_post_html(11, FLAT_TEXT), _post_html(12, FLAT_TEXT))
+        summary = self._run()
+        self.assertEqual(summary['duplicate'], 1)
+        self.assertEqual(Listing.objects.count(), 1)
+        self.assertEqual(ListingImage.objects.count(), 2)   # its photos were not even downloaded
+
+    def test_ad_its_owner_already_posted_on_the_site_is_a_duplicate(self):
+        Listing.objects.create(title='Kvartira', price='29 000', currency='ye', district='Jizzax shahri', lat=40.1, lng=67.8,
+                               type='Kvartira', type_key='kvartira', seller='egasi', phone='+998 90 123 45 67', deal='sotuv')
+        self.assertEqual(self._run()['duplicate'], 1)
+        self.assertEqual(Listing.objects.count(), 1)
+
+    def test_post_without_price_waits_for_the_admin(self):
+        summary = self._run(dict(FLAT_AI, price=None, currency=None))
+        self.assertEqual((summary['published'], summary['review']), (0, 1))
+        self.assertEqual(Listing.objects.count(), 0)
+        item = ImportedPost.objects.get()
+        self.assertEqual(item.status, 'review')
+        self.assertTrue(any('Narx' in r for r in item.reasons))
+        self.assertEqual(len(item.data['image_ids']), 2)
+
+    def test_place_not_found_on_the_map_waits_for_the_admin(self):
+        self.map_hit = [{'lat': '40.12', 'lon': '67.83', 'place_rank': 16}]     # only the town itself was found
+        self.assertEqual(self._run()['review'], 1)
+        item = ImportedPost.objects.get()
+        self.assertFalse(item.data['precise'])
+        self.assertTrue(any('xarita' in r for r in item.reasons))
+
+    def test_same_name_in_a_far_away_place_is_not_trusted(self):
+        self.map_hit = [{'lat': '40.9682', 'lon': '68.8559', 'place_rank': 19}]   # a village of that name, 120 km off
+        self.assertEqual(self._run()['review'], 1)
+        self.assertFalse(ImportedPost.objects.get().data['precise'])
+
+    def test_property_outside_the_region_is_skipped(self):
+        summary = self._run(dict(FLAT_AI, in_region=False))
+        self.assertEqual((summary['skipped'], Listing.objects.count()), (1, 0))
+        self.assertIn('tashqarida', ImportedPost.objects.get().reasons[0])
+
+    def test_post_without_photo_waits_for_the_admin(self):
+        self.pages['https://t.me/s/jizzax_uy'] = _page(_post_html(11, FLAT_TEXT, photos=0))
+        self.assertEqual(self._run()['review'], 1)
+
+    def test_not_housing_and_old_posts_cost_no_ai_call(self):
+        old = timezone.now() - timedelta(days=30)
+        self.pages['https://t.me/s/jizzax_uy'] = _page(_post_html(5, FLAT_TEXT, when=old), _post_html(6, 'Iphone 13 holati ideal 500$'))
+        summary = self._run()
+        self.chat.assert_not_called()
+        self.assertEqual((summary['new'], summary['skipped']), (1, 1))
+        self.assertFalse(ImportedPost.objects.filter(external_id='5').exists())
+
+    def test_wanted_ads_are_skipped(self):
+        self.assertEqual(self._run(dict(FLAT_AI, is_listing=False))['skipped'], 1)
+        self.assertEqual(Listing.objects.count(), 0)
+
+    def test_ai_allowance_per_run_is_kept(self):
+        self.pages['https://t.me/s/jizzax_uy'] = _page(*[
+            _post_html(20 + n, FLAT_TEXT.replace('123-45-67', f'123-45-6{n}')) for n in range(3)])
+        self._run(max_ai=2)
+        self.assertEqual(self.chat.call_count, 2)
+        self.assertEqual(ImportedPost.objects.count(), 2)          # the third stays for the next run
+
+    def test_ai_failure_loses_nothing(self):
+        with mock.patch.object(ai, 'chat', side_effect=ai.AIError('limit')):
+            summary = importer.run()
+        self.assertTrue(summary['errors'])
+        self.assertEqual(ImportedPost.objects.count(), 0)
+        self.assertEqual(self._run()['published'], 1)              # and the lock was released
+
+    def test_dry_run_saves_nothing(self):
+        summary = self._run(dry_run=True)
+        self.assertEqual(summary['published'], 1)
+        self.assertEqual((Listing.objects.count(), ImportedPost.objects.count(), ListingImage.objects.count()), (0, 0, 0))
+
+    def test_two_runs_cannot_overlap(self):
+        self.assertTrue(importer._take_lock())
+        self.assertFalse(self._run()['ok'])
+        importer._release_lock()
+        self.assertTrue(self._run()['ok'])
+
+    def test_auto_published_listing_is_removed_after_its_days(self):
+        self._run()
+        ImportedPost.objects.update(published_at=timezone.now() - timedelta(days=importer.keep_days() + 1))
+        self.assertEqual(importer.expire_old(), 1)
+        self.assertEqual(Listing.objects.count(), 0)
+        self.assertEqual(ImportedPost.objects.get().status, 'expired')
+
+    def test_without_ai_nothing_runs(self):
+        with mock.patch.dict(os.environ, {'OPENAI_API_KEY': ''}):
+            summary = importer.run()
+        self.assertFalse(summary['ok'])
+        self.assertEqual(self.fetched, [])
+
+
+class AdminApiTests(RunTestBase):
+    def _admin(self):
+        self.client.force_login(User.objects.create_superuser('boss', password='x'))
+
+    def _json(self, path, body):
+        return self.client.post(path, json.dumps(body), content_type='application/json')
+
+    def test_everything_is_admin_only(self):
+        self.assertIn(self.client.get('/api/admin/imports/').status_code, (401, 403))
+        for path in ('source/', 'run/', '1/decide/'):
+            self.assertIn(self._json('/api/admin/imports/' + path, {}).status_code, (401, 403))
+        self.client.force_login(User.objects.create_user('odam', password='x'))
+        self.assertEqual(self.client.get('/api/admin/imports/').status_code, 403)
+
+    def test_admin_sees_sources_and_the_queue(self):
+        self._run(dict(FLAT_AI, price=None))
+        self._admin()
+        d = self.client.get('/api/admin/imports/').json()
+        self.assertEqual(d['sources'][0]['handle'], 'jizzax_uy')
+        self.assertEqual(d['sources'][0]['review'], 1)
+        self.assertEqual(len(d['queue']), 1)
+        self.assertTrue(d['queue'][0]['photo'].startswith('data:image/'))
+        self.assertEqual(d['queue'][0]['fields']['phone'], '901234567')
+
+    def test_admin_fills_the_gap_and_publishes(self):
+        self._run(dict(FLAT_AI, price=None))
+        item = ImportedPost.objects.get()
+        self._admin()
+        r = self._json(f'/api/admin/imports/{item.id}/decide/', {'decision': 'publish', 'fields': {'title': 'ab'}})
+        self.assertEqual(r.status_code, 400)                       # still no price, and the title is too short
+        r = self._json(f'/api/admin/imports/{item.id}/decide/', {'decision': 'publish', 'fields': {'price': '31 000', 'currency': 'ye'}})
+        self.assertTrue(r.json()['ok'])
+        listing = Listing.objects.get()
+        self.assertEqual(listing.price, '31000')
+        self.assertEqual(ListingImage.objects.filter(listing=listing).count(), 2)
+        item.refresh_from_db()
+        self.assertEqual((item.status, item.listing_id), ('published', listing.id))
+        self.assertEqual(self._json(f'/api/admin/imports/{item.id}/decide/', {'decision': 'publish'}).status_code, 404)
+
+    def test_admin_rejects_and_the_photos_go(self):
+        self._run(dict(FLAT_AI, price=None))
+        item = ImportedPost.objects.get()
+        self._admin()
+        self.assertTrue(self._json(f'/api/admin/imports/{item.id}/decide/', {'decision': 'reject'}).json()['ok'])
+        self.assertEqual(ListingImage.objects.count(), 0)
+        self.assertEqual(ImportedPost.objects.get().status, 'rejected')
+        self._run()                                                # a rejected post never comes back
+        self.assertEqual(Listing.objects.count(), 0)
+
+    def test_admin_adds_switches_off_and_removes_a_channel(self):
+        self._admin()
+        self.pages['https://t.me/s/jizzax_ijara'] = _page(_post_html(3, 'Ижара бор', channel='jizzax_ijara'), title='JIZZAX IJARA')
+        r = self._json('/api/admin/imports/source/', {'handle': 'https://t.me/jizzax_ijara'})
+        self.assertEqual(r.json()['title'], 'JIZZAX IJARA')
+        self.assertEqual(self._json('/api/admin/imports/source/', {'handle': '@jizzax_ijara'}).status_code, 400)   # twice
+        self.assertEqual(self._json('/api/admin/imports/source/', {'handle': 'http://evil.example/a'}).status_code, 400)
+        self.assertEqual(self._json('/api/admin/imports/source/', {'handle': 'yopiq_kanal'}).status_code, 400)     # cannot be read
+        source = ImportSource.objects.get(handle='jizzax_ijara')
+        self._json('/api/admin/imports/source/', {'id': source.id, 'active': False})
+        self.assertFalse(ImportSource.objects.get(pk=source.id).active)
+        self._json('/api/admin/imports/source/', {'id': source.id, 'delete': True})
+        self.assertFalse(ImportSource.objects.filter(pk=source.id).exists())
+
+    def test_run_button_and_auto_switch(self):
+        self._admin()
+        with mock.patch.object(importer, 'run_in_background') as start:
+            self.assertTrue(self._json('/api/admin/imports/run/', {}).json()['ok'])
+        start.assert_called_once()
+        self._json('/api/admin/imports/run/', {'auto': False})
+        self.assertFalse(self.client.get('/api/admin/imports/').json()['auto'])
