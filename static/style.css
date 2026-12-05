@@ -1055,3 +1055,28 @@
    column lost in the middle --- */
 @media (min-width:1700px){ :root{--content-max:1400px;} }
 @media (min-width:2300px){ :root{--content-max:1640px;} }
+
+/* ---------- Admin: Import (Telegram kanallardan e'lonlar) ---------- */
+.imp-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:16px;}
+.imp-head{display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px;}
+.imp-title{font-weight:800;font-size:14px;margin:4px 0 8px;}
+.imp-source{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line);}
+.imp-source-name{min-width:0;flex:1 1 220px;overflow-wrap:anywhere;}
+.imp-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);}
+.imp-input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px;background:var(--card);color:var(--ink);margin-top:6px;}
+.imp-add .imp-input{flex:1 1 220px;width:auto;margin-top:0;}
+.imp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0 8px;}
+.imp-item{align-items:flex-start;}
+.imp-info{flex:1 1 280px;min-width:0;}
+.imp-photo{width:120px;height:96px;object-fit:cover;border-radius:10px;flex-shrink:0;}
+.imp-nophoto{display:flex;align-items:center;justify-content:center;background:rgba(var(--ink-rgb),.06);color:rgba(var(--ink-rgb),.5);font-size:12px;}
+.imp-orig{margin-top:8px;font-size:12.5px;}
+.imp-orig summary{cursor:pointer;color:rgba(var(--ink-rgb),.62);}
+.imp-err,.imp-warn{color:var(--red);}
+.imp-warn{background:var(--red-soft);border-radius:9px;padding:8px 10px;font-size:12.5px;font-weight:700;margin-bottom:8px;}
+.imp-recent{padding:6px 0;font-size:13px;border-top:1px solid var(--line);overflow-wrap:anywhere;}
+.imp-recent:first-child{border-top:none;}
+.imp-badge{display:inline-block;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;background:rgba(var(--ink-rgb),.08);}
+.imp-badge.imp-published{background:var(--turquoise-soft);color:var(--turquoise);}
+.imp-badge.imp-rejected{background:var(--red-soft);color:var(--red);}
+@media (max-width:600px){.imp-photo{width:100%;height:150px;}}

@@ -529,3 +529,54 @@ class CadastreCheck(models.Model):
 
     def __str__(self):
         return f"cadastre {self.cadastre_number} ({self.status})"
+
+
+class ImportSource(models.Model):
+    """A public place the importer (listings/importer.py) reads housing ads
+    from - for now a public Telegram channel, by its @handle."""
+    KIND_CHOICES = [('telegram', 'Telegram kanal')]
+
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default='telegram')
+    handle = models.CharField(max_length=64, unique=True)
+    title = models.CharField(max_length=200, blank=True, default='')
+    active = models.BooleanField(default=True)
+    # Newest post id already looked at - older ones are not read again.
+    last_post_id = models.BigIntegerField(default=0)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=300, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'{self.kind}:{self.handle}'
+
+
+class ImportedPost(models.Model):
+    """One post the importer has looked at, and what became of it:
+    published as a listing by itself (everything needed was found), waiting
+    for the admin (`reasons` says what is missing), or skipped."""
+    STATUS_CHOICES = [
+        ('published', "Saytga chiqdi"), ('review', 'Admin kutilmoqda'), ('rejected', 'Rad etilgan'),
+        ('skipped', "E'lon emas"), ('duplicate', 'Takror'), ('expired', "Muddati o'tdi"),
+    ]
+
+    source = models.ForeignKey(ImportSource, on_delete=models.CASCADE, related_name='posts')
+    external_id = models.CharField(max_length=64)
+    url = models.CharField(max_length=300, blank=True, default='')
+    text = models.TextField(blank=True, default='')
+    posted_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='skipped', db_index=True)
+    # What is missing or doubtful, in words the admin reads.
+    reasons = models.JSONField(default=list, blank=True)
+    # The listing fields worked out from the post (and ids of its saved photos).
+    data = models.JSONField(default=dict, blank=True)
+    # Same phone + price + kind of property = the same ad posted again.
+    fingerprint = models.CharField(max_length=40, blank=True, default='', db_index=True)
+    listing = models.ForeignKey(Listing, null=True, blank=True, on_delete=models.SET_NULL, related_name='imported_from')
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('source', 'external_id')
+
+    def __str__(self):
+        return f'{self.source.handle}/{self.external_id} ({self.status})'

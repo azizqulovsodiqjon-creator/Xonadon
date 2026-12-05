@@ -631,6 +631,11 @@ class ListingViewSet(viewsets.ModelViewSet):
                 sweep_expired_listings()
             except Exception as exc:
                 print(f'[sweep_expired_listings] failed: {exc}')
+            try:
+                from . import importer
+                importer.maybe_run_in_background()
+            except Exception as exc:
+                print(f'[importer] failed: {exc}')
         return super().get_queryset()
 
     def get_permissions(self):

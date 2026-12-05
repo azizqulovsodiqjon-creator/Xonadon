@@ -1,7 +1,8 @@
 from django.contrib import admin, messages
 from django.utils.html import format_html
 
-from .models import UzPayment, PendingListingPayment, Message, TelegramVerification, SoldListingRecord, VerificationRequest
+from .models import (UzPayment, PendingListingPayment, Message, TelegramVerification, SoldListingRecord, VerificationRequest,
+                     ImportSource, ImportedPost)
 
 
 @admin.register(Message)
@@ -94,3 +95,17 @@ class UzPaymentAdmin(admin.ModelAdmin):
         if skipped:
             msg += f" Chek yuborilmagani uchun o'tkazib yuborildi: {skipped} ta."
         self.message_user(request, msg, level=messages.WARNING if skipped else messages.SUCCESS)
+
+
+@admin.register(ImportSource)
+class ImportSourceAdmin(admin.ModelAdmin):
+    list_display = ('handle', 'title', 'active', 'last_run_at', 'last_error')
+    list_filter = ('active',)
+
+
+@admin.register(ImportedPost)
+class ImportedPostAdmin(admin.ModelAdmin):
+    list_display = ('source', 'external_id', 'status', 'listing', 'posted_at', 'created_at')
+    list_filter = ('status', 'source')
+    search_fields = ('text',)
+    readonly_fields = ('source', 'external_id', 'url', 'text', 'posted_at', 'data', 'fingerprint', 'listing', 'created_at')
