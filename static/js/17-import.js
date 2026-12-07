@@ -53,7 +53,7 @@
       (last.errors && last.errors.length ? ' · <span class="imp-err">' + escapeHtml(last.errors[0]) + '</span>' : '') : "Hali tekshirilmagan.";
     return '<div class="imp-box">' +
       '<div class="imp-head"><b>Telegram kanallar</b>' +
-        '<span class="ai-muted">' + (d.auto ? 'Har ' + d.everyHours + ' soatda o\'zi tekshiradi' : 'Avtomatik tekshiruv o\'chirilgan') + ' · chiqqan e\'lon ' + d.keepDays + ' kundan keyin o\'chadi</span></div>' +
+        '<span class="ai-muted">' + (d.auto ? 'Har ' + d.everyHours + ' soatda o\'zi tekshiradi' : 'Avtomatik tekshiruv o\'chirilgan') + ' · oxirgi ' + d.maxAgeDays + ' kunlik postlar o\'qiladi · chiqqan e\'lon ' + d.keepDays + ' kundan keyin o\'chadi</span></div>' +
       (d.aiConfigured ? '' : '<div class="imp-warn">AI ulanmagan — import AI siz ishlamaydi. Serverga AI_API_KEY qo\'shilishi kerak.</div>') +
       (rows || '<div class="ai-muted" style="padding:8px 0;">Hali kanal qo\'shilmagan.</div>') +
       '<div class="imp-add">' +
@@ -62,6 +62,8 @@
         '<button class="qbtn" id="impRunBtn"' + (d.running ? ' disabled' : '') + '>' + (d.running ? 'Tekshirilmoqda...' : 'Hozir tekshirish') + '</button>' +
         '<button class="qbtn" id="impAutoBtn" data-auto="' + (d.auto ? '0' : '1') + '">' + (d.auto ? "Avtomatni o'chirish" : "Avtomatni yoqish") + '</button>' +
       '</div>' +
+      '<label class="imp-check"><input type="checkbox" id="impLooseMap"' + (d.looseMap ? ' checked' : '') + '> ' +
+        'Manzili yozilgan, lekin xaritadan topilmagan e\'lonlar ham o\'zi chiqsin (xaritada taxminiy joy ko\'rsatiladi)</label>' +
       '<div class="ai-muted" style="margin-top:8px;">' + lastLine + '</div>' +
     '</div>';
   }
@@ -161,6 +163,9 @@
     });
     wrap.querySelector('#impAutoBtn').addEventListener('click', function(){
       importPost('run/', {auto: this.getAttribute('data-auto') === '1'}).then(function(){ renderAdminImports(); });
+    });
+    wrap.querySelector('#impLooseMap').addEventListener('change', function(){
+      importPost('run/', {looseMap: this.checked}).then(function(){ renderAdminImports(); });
     });
     wrap.querySelectorAll('[data-imp-toggle]').forEach(function(b){
       b.addEventListener('click', function(){

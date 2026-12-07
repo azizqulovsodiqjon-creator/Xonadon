@@ -69,7 +69,11 @@ def _int_env(name, default):
 
 
 def max_age_days():
-    return _int_env('IMPORT_MAX_AGE_DAYS', 3)
+    return _int_env('IMPORT_MAX_AGE_DAYS', 7)
+
+
+def max_pages():
+    return _int_env('IMPORT_MAX_PAGES', 15)
 
 
 def keep_days():
@@ -77,7 +81,13 @@ def keep_days():
 
 
 def ai_per_run():
-    return _int_env('IMPORT_AI_PER_RUN', 30)
+    return _int_env('IMPORT_AI_PER_RUN', 40)
+
+
+def loose_map():
+    """On: a post that names its place is published even when the map does not know that place (the pin then
+    stands at the centre of the town or district and the listing says so). Off: such posts wait for the admin."""
+    return SiteSetting.get('import_loose_map', '1') == '1'
 
 
 def every_hours():
@@ -122,7 +132,8 @@ def parse_channel(page):
             continue
         body = re.search(r'<div class="tgme_widget_message_text js-message_text[^"]*"[^>]*>(.*?)</div>', block, re.S)
         when = re.search(r'tgme_widget_message_date"[^>]*>\s*<time[^>]*datetime="([^"]+)"', block)
-        photos = re.findall(r"tgme_widget_message_photo_wrap[^>]*?background-image:url\('([^']+)'\)", block)
+        # a video has no photo of its own, but the page shows a still frame of it - good enough as a picture
+        photos = re.findall(r"tgme_widget_message_(?:photo_wrap|video_thumb)[^>]*?background-image:url\('([^']+)'\)", block)
         posts.append({
             'id': int(ref.group(2)),
             'url': f'https://t.me/{ref.group(1)}/{ref.group(2)}',
@@ -133,15 +144,35 @@ def parse_channel(page):
         })
     # NFKC turns the "fancy font" letters some channels use in their names into ordinary ones
     name = unicodedata.normalize('NFKC', html.unescape(title.group(1))).strip() if title else ''
-    return {'title': name, 'posts': posts}
+    older = re.search(r'tme_messages_more[^>]*data-before="(\d+)"', page)
+    return {'title': name, 'posts': posts, 'before': int(older.group(1)) if older else None}
 
 
-def read_channel(handle):
-    page = http_get(f'https://t.me/s/{handle}', limit=4 * 1024 * 1024).decode('utf-8', 'replace')
-    parsed = parse_channel(page)
-    if not parsed['posts'] and 'tgme_channel_info' not in page:
-        raise ImportError_("Bunday ochiq kanal topilmadi (yoki kanal postlarini brauzerda ko'rsatmaydi).")
-    return parsed
+def read_channel(handle, since=None, pages=1):
+    """The newest posts of a public channel. One page holds about twenty messages (an album of ten photos is
+    ten of them), so with `since` the older pages are read too, up to `pages`, until posts older than that."""
+    title, posts, before = '', {}, None
+    for n in range(max(1, pages)):
+        try:
+            page = http_get(f'https://t.me/s/{handle}' + (f'?before={before}' if before else ''),
+                            limit=4 * 1024 * 1024).decode('utf-8', 'replace')
+        except (OSError, ImportError_):
+            if n == 0:
+                raise
+            break                # the newer pages are already read - work with those
+        parsed = parse_channel(page)
+        if n == 0:
+            if not parsed['posts'] and 'tgme_channel_info' not in page:
+                raise ImportError_("Bunday ochiq kanal topilmadi (yoki kanal postlarini brauzerda ko'rsatmaydi).")
+            title = parsed['title']
+        for post in parsed['posts']:
+            posts.setdefault(post['id'], post)
+        dates = [p['posted_at'] for p in parsed['posts'] if p['posted_at']]
+        before = parsed['before']
+        if not since or not before or not dates or min(dates) < since:
+            break
+        time.sleep(1)
+    return {'title': title, 'posts': list(posts.values())}
 
 
 # Words that by themselves say "this is about housing". Bare "xona" or "sotiladi" are not among them: they
@@ -174,9 +205,12 @@ EXTRACT_SYSTEM = (
     "Sirdaryo, Guliston and so on). true otherwise. Mind the difference: Olmazor City is a neighbourhood of the "
     "city of Jizzax, while Olmazor tumani is a district of Tashkent.\n"
     '"deal": "sotuv" (sale), "ijara" (monthly rent) or "kunlik" (daily rent).\n'
-    '"type_key": "kvartira" (flat), "hovli" (house, yard, dacha), "tijorat" (shop, office, any commercial building) or "yer" (bare land).\n'
+    '"type_key": "kvartira" (flat), "hovli" (house, yard, dacha), "tijorat" (shop, office, any commercial building) or "yer" (bare land). '
+    'In these posts "dom" / "дом" usually means an apartment block: a post that gives a floor ("2 эт", "1-қават", '
+    '"5 қаватли домда") is about a flat, so "kvartira". "hovli" is for a house on its own land (ҳовли, участка, сотих).\n'
     '"price": the asked price as a plain number, or null if it is not given or only "negotiable" '
-    "(29 000$ -> 29000; 2 mln 500 ming so'm -> 2500000; 350 mln -> 350000000).\n"
+    "(29 000$ -> 29000; 2 mln 500 ming so'm -> 2500000; 1.800 million so'm -> 1800000; 350 mln -> 350000000; "
+    'a "&" typed right after the number, as in "300&", is a slip for "$").\n'
     '"currency": "ye" for US dollars / y.e. / $, "uzs" for so\'m; null if unclear.\n'
     '"rooms": number of rooms as an integer, or null.\n'
     '"area": living area in square metres as an integer, or null. Land measured in sotix does NOT go here.\n'
@@ -186,17 +220,40 @@ EXTRACT_SYSTEM = (
     '(for example Olmazor City, Zargarlik, Ц2А, Ivanovskiy) are "Jizzax shahri". null if the post does not say where.\n'
     '"address": the most specific place named in the post (mahalla, street, village, building, landmark), '
     'in the wording of the post, or "".\n'
-    '"map_query": the same place written in Latin script the way a map search would find it, without the city or '
-    'district name (for example "Olmazor City"), or "".\n'
+    '"map_query": the same place in standard Uzbek Latin spelling, the way a map names it, without the city or '
+    'district name: "Тошлок махалласи" -> "Toshloq mahallasi", "qipcoq maxala" -> "Qipchoq mahallasi", '
+    '"Навруз мфй" -> "Navro\'z mahallasi", "Olmazor City". Use the mahalla, street or village, not a shop or '
+    'landmark next to it. "" if the post names no place.\n'
     '"repair": "Evroremont", "O\'rtacha", "Ta\'mirsiz" or "".\n'
     '"new_building": true if the post says it is a new building.\n'
     '"mortgage": true if the post mentions a mortgage, credit or paying in instalments.\n'
-    '"owner": true only if the post says the owner sells or rents directly, without an agent.\n'
-    '"title": Uzbek in Latin script, at most 70 characters, like "Olmazor Cityda 4 xonali kvartira sotiladi".\n'
-    '"desc": 2 to 5 sentences of clear, friendly Uzbek in Latin script that describe the property using ONLY facts '
-    "from the post. No phone numbers, links, @usernames, hashtags or emojis, and do not repeat the price. Never add "
-    "a fact that is not in the post."
+    '"owner": true only if the post itself says the owner sells or rents directly ("egasi o\'zim", "egasidan", '
+    '"хозяин", "без посредников"). Most posts come from agents: when in doubt, false.\n'
+    '"title": Uzbek in Latin script, at most 70 characters, ending with "sotiladi", "ijaraga beriladi" or "kunlik '
+    'ijaraga beriladi": "Olmazor Cityda 4 xonali kvartira sotiladi", "Navro\'z mahallasida 2 xonali kvartira '
+    'ijaraga beriladi".\n'
+    '"desc": 2 to 4 sentences of clear, natural literary Uzbek in Latin script that describe the property using '
+    "ONLY facts from the post. Write \"qavat\" (\"2-qavatda joylashgan\"), not \"etaj\"; \"ta'mirlangan\", not "
+    '"remont"; "isitish tizimi", not "otopleniya". Leave out: the price, phone numbers, how to get in touch, '
+    "who is selling, links, @usernames, hashtags, emojis. If a detail of the post is unclear to you, leave it out "
+    "rather than guess. Never add a fact that is not in the post.\n"
+    "Example. Post: \"Квартира ижарага берилади. 2 этаж, 2 хона. Газ, сув, свет. 500$. Манзил: Жиззах шахар, Навруз "
+    "махалласи. Мулжал: Табраска. 995501511\" -> title \"Navro'z mahallasida 2 xonali kvartira ijaraga beriladi\", "
+    "desc \"Jizzax shahri, Navro'z mahallasida 2 xonali kvartira ijaraga beriladi. Kvartira 2-qavatda joylashgan. "
+    "Gaz, suv va elektr bor. Mo'ljal: Tabraska.\""
 )
+
+# The AI's word alone is not enough for these two: each needs the post itself to say so.
+OWNER_RE = re.compile(r"(egasi\s+o.?zim|egasidan|egasi\s+sotadi|uy\s+egasi\s+sot|maklersiz|vositachisiz|"
+                      r"[её]гаси\s+[ўу]зим|[эе]гасидан|хозяин|собственник|маклерсиз|воситачисиз|без\s+посредник)", re.I)
+ELSEWHERE_RE = re.compile(
+    r"(toshkent|chilonzor|yunusobod|sergeli|yashnobod|mirzo\s+ulug|olmazor\s+tumani|samarqand|urganch|andijon|"
+    r"namangan|farg.?ona|buxoro|qarshi|guliston|navoiy\s+sh|nukus|termiz|xorazm|sirdaryo|"
+    r"тошкент|ташкент|чилонзор|чиланзар|юнусобод|юнусабад|сергели|яшнобод|яшнабад|мирзо\s+улу[ғг]|олмазор\s+тумани|"
+    r"самар[қк]анд|урганч|ургенч|андижон|андижан|наманган|фар[ғг]она|фергана|бухоро|бухара|[қк]арши|гулистон|"
+    r"нукус|термиз|термез|хоразм|сирдар[ёь])", re.I)
+# Sentences of a description that carry nothing about the property itself.
+FILLER_RE = re.compile(r"(\$|\bnarx|\bso.?m\b|\by\.?\s?e\b|telefon|raqam|murojaat|bog.?lan|aloqa|qo.?ng.?iroq|makler)", re.I)
 
 PHONE_RE = re.compile(r'(?<!\d)(?:\+?998[\s\-()]*)?\(?\d{2}\)?[\s\-]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}(?!\d)')
 PRICE_LIMITS = {   # (deal, currency) -> (lowest, highest) price that looks real
@@ -209,8 +266,19 @@ REPAIRS = ('Evroremont', "O'rtacha", "Ta'mirsiz")
 
 def extract(text):
     """Ask the AI for the listing fields of one post. Raises ai.AIError."""
-    raw = ai.chat([{'role': 'system', 'content': EXTRACT_SYSTEM}, {'role': 'user', 'content': text[:3500]}],
-                  json_mode=True, max_tokens=900, temperature=0.2)
+    messages = [{'role': 'system', 'content': EXTRACT_SYSTEM}, {'role': 'user', 'content': text[:3500]}]
+    for attempt in range(3):
+        try:
+            raw = ai.chat(messages, json_mode=True, max_tokens=900, temperature=0.2)
+            break
+        except ai.AIError as exc:
+            # The free allowance is counted per minute, and ai.chat rests a service for a minute after it runs
+            # out - so a wait of that length is usually all it takes. A used-up daily allowance is not waited for.
+            said = str(exc).lower()
+            minute_limit = (getattr(exc, 'status', None) == 429 or 'resting' in said) and 'day' not in said
+            if not minute_limit or attempt == 2:
+                raise
+            time.sleep(65)
     try:
         data = json.loads(raw)
     except ValueError as exc:
@@ -300,7 +368,7 @@ def normalize(raw, text):
     f['repair'] = raw.get('repair') if raw.get('repair') in REPAIRS else ''
     f['condition'] = ('Yangi bino' if raw.get('new_building') else "Ikkinchi qo'l") if f['deal'] == 'sotuv' else ''
     f['mortgage'] = bool(raw.get('mortgage'))
-    f['owner'] = bool(raw.get('owner'))
+    f['owner'] = bool(raw.get('owner')) and bool(OWNER_RE.search(text))
 
     f['district'] = raw.get('district') if raw.get('district') in ai.DISTRICTS else ''
     if not f['district']:
@@ -319,6 +387,11 @@ def normalize(raw, text):
         f['title'] = _tidy(f"{f['district'] or 'Jizzax'}: {kind.lower()} "
                            + {'sotuv': 'sotiladi', 'ijara': 'ijaraga', 'kunlik': 'kunlik ijaraga'}[f['deal']], 100)
     desc = _tidy(str(raw.get('desc') or '').replace('\n', ' '), 1200)
+    # Whatever the AI was told, it sometimes repeats the price, says how to call, or calls the seller the
+    # owner. Such sentences are dropped: the price and the phone have their own places on the listing.
+    kept = [s for s in re.split(r'(?<=[.!?])\s+', desc)
+            if s and not FILLER_RE.search(s) and (f['owner'] or not re.search(r'\begasi', s, re.I))]
+    desc = ' '.join(kept)
     # The AI's text may only use numbers that stand in the post itself.
     if len(desc) < 30 or not ai.grounded(f['title'] + ' ' + desc, text):
         desc = compose_desc(f)
@@ -446,6 +519,10 @@ def publish(item):
     f = item.data
     desc = f['desc'].rstrip()
     source_name = item.source.title or item.source.handle
+    if not f.get('precise'):
+        # the pin stands at the centre of the town or district, so the listing says where the place really is
+        place = f.get('map_query') or f.get('address')
+        desc += '\n\n' + (f"Manzil: {place}. " if place else '') + "Xaritada taxminiy joy ko'rsatilgan."
     desc += f"\n\nManba: Telegram, «{_tidy(source_name, 60)}» kanali."
     listing = Listing.objects.create(
         title=f['title'], desc=desc, price=str(f['price']), currency=f['currency'],
@@ -494,6 +571,12 @@ def _take_lock():
         value=(now + timedelta(minutes=20)).strftime(_STAMP)) == 1
 
 
+def _extend_lock():
+    """A run over many channels may take longer than the lock lasts; each channel starts the clock again."""
+    SiteSetting.objects.filter(key='import_lock').exclude(value='').update(
+        value=(timezone.now() + timedelta(minutes=20)).strftime(_STAMP))
+
+
 def _release_lock():
     SiteSetting.objects.filter(key='import_lock').update(value='')
 
@@ -511,7 +594,9 @@ def process_post(source, post, dry_run=False):
     raw = extract(text)
     if not raw.get('is_listing'):
         return 'skipped', {}, ["Uy-joy e'loni emas"]
-    if raw.get('in_region') is False:
+    # The AI alone is not trusted with "this is somewhere else": it said so about short local posts that
+    # name no town at all. The post itself has to name another city or region.
+    if raw.get('in_region') is False and ELSEWHERE_RE.search(text):
         return 'skipped', {}, ["Jizzax viloyatidan tashqarida"]
     f, reasons = normalize(raw, text)
     fp = fingerprint(f)
@@ -519,7 +604,7 @@ def process_post(source, post, dry_run=False):
         return 'duplicate', f, ["Bu e'lon allaqachon bor"]
     lat, lng, precise = locate(f)
     f.update(lat=round(lat, 6), lng=round(lng, 6), precise=precise)
-    if not precise:
+    if not precise and not (loose_map() and f['district'] and (f['map_query'] or f['address'])):
         reasons.append("Aniq manzil xaritadan topilmadi (tuman markaziga qo'yildi)")
     f['image_ids'] = [] if dry_run else save_photos(post['photos'])
     if not post['photos']:
@@ -548,8 +633,10 @@ def run(handles=None, dry_run=False, log=None, max_ai=None):
             sources = sources.filter(handle__in=handles)
         for source in sources:
             error = ''
+            if not dry_run:
+                _extend_lock()
             try:
-                channel = read_channel(source.handle)
+                channel = read_channel(source.handle, since=cutoff, pages=max_pages())
             except (OSError, ImportError_) as exc:
                 error = str(exc)[:300]
                 summary['errors'].append(f'{source.handle}: {error}')
@@ -663,7 +750,8 @@ def admin_imports(request):
         last_run = None
     return Response({
         'aiConfigured': ai.configured(), 'auto': SiteSetting.get('import_auto', '1') == '1' and every_hours() > 0,
-        'everyHours': every_hours(), 'keepDays': keep_days(), 'running': is_running(),
+        'everyHours': every_hours(), 'keepDays': keep_days(), 'maxAgeDays': max_age_days(), 'looseMap': loose_map(),
+        'running': is_running(),
         'lastRun': last_run, 'districts': ai.DISTRICTS,
         'sources': [{'id': s.id, 'handle': s.handle, 'title': s.title, 'active': s.active, 'lastRunAt': s.last_run_at,
                      'lastError': s.last_error, 'published': s.posts.filter(status='published').count(),
@@ -709,6 +797,9 @@ def admin_import_source(request):
 def admin_import_run(request):
     if 'auto' in request.data:
         SiteSetting.put('import_auto', '1' if request.data.get('auto') else '0')
+        return Response({'ok': True})
+    if 'looseMap' in request.data:
+        SiteSetting.put('import_loose_map', '1' if request.data.get('looseMap') else '0')
         return Response({'ok': True})
     if not ai.configured():
         return Response({'ok': False, 'error': "AI ulanmagan - import AI siz ishlamaydi."}, status=400)
