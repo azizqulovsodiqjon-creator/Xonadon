@@ -12,7 +12,7 @@ from django.utils import timezone
 from PIL import Image
 
 from . import ai, importer
-from .models import ImportedPost, ImportSource, Listing, ListingImage
+from .models import ImportedPost, ImportSource, Listing, ListingImage, SiteSetting
 
 
 def _post_html(post_id, text, photos=2, when=None, channel='jizzax_uy'):
@@ -199,22 +199,64 @@ class RunTests(RunTestBase):
         self.assertTrue(any('Narx' in r for r in item.reasons))
         self.assertEqual(len(item.data['image_ids']), 2)
 
-    def test_place_not_found_on_the_map_waits_for_the_admin(self):
+    def test_named_place_the_map_does_not_know_is_published_with_a_note(self):
         self.map_hit = [{'lat': '40.12', 'lon': '67.83', 'place_rank': 16}]     # only the town itself was found
+        self.assertEqual(self._run()['published'], 1)
+        self.assertFalse(ImportedPost.objects.get().data['precise'])
+        listing = Listing.objects.get()
+        self.assertIn('Manzil: Olmazor City.', listing.desc)
+        self.assertIn('taxminiy', listing.desc)
+        self.assertLess(abs(listing.lat - 40.1332), 0.01)          # the pin stands at the centre of the town
+
+    def test_place_not_found_waits_for_the_admin_when_the_switch_is_off(self):
+        SiteSetting.put('import_loose_map', '0')
+        self.map_hit = [{'lat': '40.12', 'lon': '67.83', 'place_rank': 16}]
         self.assertEqual(self._run()['review'], 1)
-        item = ImportedPost.objects.get()
-        self.assertFalse(item.data['precise'])
-        self.assertTrue(any('xarita' in r for r in item.reasons))
+        self.assertTrue(any('xarita' in r for r in ImportedPost.objects.get().reasons))
+
+    def test_post_that_names_no_place_waits_for_the_admin(self):
+        self.map_hit = []
+        self.assertEqual(self._run(dict(FLAT_AI, address='', map_query=''))['review'], 1)
 
     def test_same_name_in_a_far_away_place_is_not_trusted(self):
         self.map_hit = [{'lat': '40.9682', 'lon': '68.8559', 'place_rank': 19}]   # a village of that name, 120 km off
-        self.assertEqual(self._run()['review'], 1)
+        self._run()
         self.assertFalse(ImportedPost.objects.get().data['precise'])
+        self.assertLess(abs(Listing.objects.get().lat - 40.1332), 0.01)
 
     def test_property_outside_the_region_is_skipped(self):
+        text = FLAT_TEXT.replace('#Олмазор сити, 37-уй', 'Тошкент, Олмазор тумани')
+        self.pages['https://t.me/s/jizzax_uy'] = _page(_post_html(11, text))
         summary = self._run(dict(FLAT_AI, in_region=False))
         self.assertEqual((summary['skipped'], Listing.objects.count()), (1, 0))
         self.assertIn('tashqarida', ImportedPost.objects.get().reasons[0])
+
+    def test_ai_guess_alone_does_not_put_a_post_outside_the_region(self):
+        self.assertEqual(self._run(dict(FLAT_AI, in_region=False))['published'], 1)
+
+    def test_video_post_uses_the_still_frame_as_its_photo(self):
+        video = ('<a class="tgme_widget_message_video_player" href="https://t.me/jizzax_uy/11">'
+                 "<i class=\"tgme_widget_message_video_thumb\" style=\"background-image:url('https://cdn4.telesco.pe/file/v11.jpg')\"></i></a>")
+        page = _page(_post_html(11, FLAT_TEXT, photos=0)).replace('<div class="tgme_widget_message_text', video + '<div class="tgme_widget_message_text')
+        self.pages['https://t.me/s/jizzax_uy'] = page
+        self.assertEqual(self._run()['published'], 1)
+        self.assertEqual(ListingImage.objects.filter(listing=Listing.objects.get()).count(), 1)
+
+    def test_older_pages_are_read_until_posts_get_too_old(self):
+        more = '<a class="tme_messages_more js-messages_more" data-before="{}" href="#"></a>'
+        day = timedelta(days=1)
+        now = timezone.now()
+        self.pages = {
+            'https://t.me/s/jizzax_uy': _page(more.format(30), _post_html(30, FLAT_TEXT, when=now - day)),
+            'https://t.me/s/jizzax_uy?before=30': _page(
+                more.format(20), _post_html(20, FLAT_TEXT.replace('123-45-67', '123-45-11'), when=now - 3 * day)),
+            'https://t.me/s/jizzax_uy?before=20': _page(
+                more.format(10), _post_html(10, FLAT_TEXT.replace('123-45-67', '123-45-22'), when=now - 30 * day)),
+            'https://t.me/s/jizzax_uy?before=10': _page(_post_html(5, FLAT_TEXT, when=now - 40 * day)),
+        }
+        summary = self._run()
+        self.assertEqual(summary['published'], 2)                   # the 30-day-old post is not taken
+        self.assertNotIn('https://t.me/s/jizzax_uy?before=10', self.fetched)
 
     def test_post_without_photo_waits_for_the_admin(self):
         self.pages['https://t.me/s/jizzax_uy'] = _page(_post_html(11, FLAT_TEXT, photos=0))
@@ -245,6 +287,12 @@ class RunTests(RunTestBase):
         self.assertTrue(summary['errors'])
         self.assertEqual(ImportedPost.objects.count(), 0)
         self.assertEqual(self._run()['published'], 1)              # and the lock was released
+
+    def test_minute_limit_of_the_ai_is_waited_out(self):
+        limit = ai.AIError('groq HTTP 429: rate limit reached, tokens per minute')
+        limit.status = 429
+        with mock.patch.object(ai, 'chat', side_effect=[limit, json.dumps(FLAT_AI)]):
+            self.assertEqual(importer.run()['published'], 1)
 
     def test_dry_run_saves_nothing(self):
         summary = self._run(dry_run=True)

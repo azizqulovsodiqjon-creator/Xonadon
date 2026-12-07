@@ -1072,6 +1072,8 @@
 .imp-nophoto{display:flex;align-items:center;justify-content:center;background:rgba(var(--ink-rgb),.06);color:rgba(var(--ink-rgb),.5);font-size:12px;}
 .imp-orig{margin-top:8px;font-size:12.5px;}
 .imp-orig summary{cursor:pointer;color:rgba(var(--ink-rgb),.62);}
+.imp-check{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;line-height:1.4;cursor:pointer;}
+.imp-check input{margin-top:2px;flex:0 0 auto;}
 .imp-err,.imp-warn{color:var(--red);}
 .imp-warn{background:var(--red-soft);border-radius:9px;padding:8px 10px;font-size:12.5px;font-weight:700;margin-bottom:8px;}
 .imp-recent{padding:6px 0;font-size:13px;border-top:1px solid var(--line);overflow-wrap:anywhere;}
