@@ -91,8 +91,14 @@
   function loadListings(cb){
     fetch(API_BASE).then(function(r){ return r.json(); }).then(function(data){
       listings = data.map(mapListing);
+      listingsLoaded = true;
       if(cb){ cb(); } else { renderPublic(); }
-    }).catch(function(err){ console.error('loadListings xato:', err); toast("Yuklashda xato yuz berdi."); });
+    }).catch(function(err){
+      console.error('loadListings xato:', err);
+      toast("Yuklashda xato yuz berdi.");
+      // do not leave the placeholder cards blinking forever when the first load fails
+      if(!listingsLoaded){ listingsLoaded = true; renderPublic(); }
+    });
   }
   function showPage(id){
     var pages = document.querySelectorAll('.page');

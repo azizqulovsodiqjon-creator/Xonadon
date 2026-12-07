@@ -267,8 +267,8 @@ FILLER_RE = re.compile(r"(\$|\bnarx|\bso.?m\b|\by\.?\s?e\b|telefon|raqam|murojaa
 
 PHONE_RE = re.compile(r'(?<!\d)(?:\+?998[\s\-()]*)?\(?\d{2}\)?[\s\-]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}(?!\d)')
 PRICE_LIMITS = {   # (deal, currency) -> (lowest, highest) price that looks real
-    ('sotuv', 'ye'): (1000, 5000000), ('sotuv', 'uzs'): (10000000, 60000000000),
-    ('ijara', 'ye'): (20, 10000), ('ijara', 'uzs'): (200000, 150000000),
+    ('sotuv', 'ye'): (2000, 5000000), ('sotuv', 'uzs'): (25000000, 60000000000),
+    ('ijara', 'ye'): (30, 5000), ('ijara', 'uzs'): (300000, 60000000),
     ('kunlik', 'ye'): (5, 1000), ('kunlik', 'uzs'): (50000, 15000000),
 }
 REPAIRS = ('Evroremont', "O'rtacha", "Ta'mirsiz")
@@ -308,6 +308,13 @@ def phones_in(text):
     return found
 
 
+def price_stands_in(price, text):
+    """The price has to be readable in the post itself, whatever the AI answered: its leading digits must
+    stand among the post's own digits ("29 000$", "1.800 million", "2 mln 500 ming" all pass for their prices)."""
+    digits = re.sub(r'\D', '', PHONE_RE.sub(' ', text or ''))
+    return str(price).rstrip('0') in digits
+
+
 def _as_int(value, low, high):
     try:
         n = int(round(float(str(value).replace(',', '.').replace(' ', ''))))
@@ -344,7 +351,26 @@ def compose_desc(f):
     return ' '.join(parts)
 
 
-def normalize(raw, text):
+# A local channel's ads often name only a mahalla or a landmark, never the town: everyone reading it knows
+# where it is. For such posts the place in the channel's own name is taken.
+CHANNEL_DISTRICTS = (
+    (r"do.?stlik|dustlik|д[ўу]стлик", "Do'stlik tumani"), (r"g.?allaorol|[ғг]аллаорол", "G'allaorol tumani"),
+    (r"zomin|зомин", 'Zomin tumani'), (r"paxtakor|пахтакор", 'Paxtakor tumani'), (r"zarbdor|зарбдор", 'Zarbdor tumani'),
+    (r"forish|фориш", 'Forish tumani'), (r"arnasoy|арнасой", 'Arnasoy tumani'), (r"baxmal|бахмал", 'Baxmal tumani'),
+    (r"mirzacho.?l|мирзач[ўу]л", "Mirzacho'l tumani"), (r"zafarobod|зафаробод", 'Zafarobod tumani'),
+    (r"yangiobod|янгиобод", 'Yangiobod tumani'), (r"jizzax|jizzakh|жиззах|джизак", 'Jizzax shahri'),
+)
+
+
+def channel_district(source):
+    name = f'{source.handle} {source.title}'.lower()
+    for pattern, district in CHANNEL_DISTRICTS:
+        if re.search(pattern, name):
+            return district
+    return ''
+
+
+def normalize(raw, text, default_district=''):
     """AI answer + the post's own text -> (fields, reasons). `reasons` lists, in Uzbek, everything that
     keeps the post from being published without a person looking at it."""
     reasons = []
@@ -364,6 +390,8 @@ def normalize(raw, text):
         low, high = PRICE_LIMITS[(f['deal'], currency)]
         if not low <= price <= high:
             reasons.append("Narx shubhali (juda kichik yoki juda katta)")
+        elif not price_stands_in(price, text):
+            reasons.append("Narx postdagi raqamlarga mos kelmadi")
     f['price'] = price
     f['currency'] = currency or 'ye'
 
@@ -382,6 +410,8 @@ def normalize(raw, text):
     f['owner'] = bool(raw.get('owner')) and bool(OWNER_RE.search(text))
 
     f['district'] = raw.get('district') if raw.get('district') in ai.DISTRICTS else ''
+    if not f['district'] and not ELSEWHERE_RE.search(text):
+        f['district'] = default_district
     if not f['district']:
         reasons.append("Tuman yoki shahar aniqlanmadi")
     f['address'] = _tidy(raw.get('address'), 150)
@@ -505,20 +535,80 @@ def _allowed_photo(url):
     return parts.scheme == 'https' and any(host == h or host.endswith('.' + h) for h in PHOTO_HOSTS)
 
 
-def save_photos(urls):
-    """Download, shrink and store the photos (not yet tied to a listing); returns their ids."""
+MIN_PHOTO_SIDE = 200
+
+
+def used_photo_hashes():
+    """Hashes of the pictures of the ads imported in the last month. A picture that comes again under another
+    ad is a channel's banner or a re-posted ad, not a fresh photo of this property."""
+    since = timezone.now() - timedelta(days=30)
+    used = set()
+    for data in ImportedPost.objects.filter(status__in=('published', 'review'), created_at__gte=since).values_list('data', flat=True):
+        used.update((data or {}).get('photo_hashes') or [])
+    return used
+
+
+def save_photos(urls, used=()):
+    """Download, look at, shrink and store the photos (not yet tied to a listing).
+    Returns (ids, hashes, reused): pictures that are too small to show anything are left out, and so are
+    pictures already seen under another ad - `reused` counts those."""
+    from PIL import Image
     from .views import _compress_to_data_url
-    ids = []
+    ids, hashes, reused = [], [], 0
     for url in urls[:MAX_PHOTOS]:
         if not _allowed_photo(url):
             continue
         try:
-            data_url = _compress_to_data_url(io.BytesIO(http_get(url)))
+            raw = http_get(url)
+            digest = hashlib.sha1(raw).hexdigest()
+            if digest in used or digest in hashes:
+                reused += 1
+                continue
+            with Image.open(io.BytesIO(raw)) as picture:
+                if min(picture.size) < MIN_PHOTO_SIDE:
+                    continue
+            data_url = _compress_to_data_url(io.BytesIO(raw))
         except Exception as exc:
             print(f'[import] photo skipped: {exc}')
             continue
         ids.append(ListingImage.objects.create(listing=None, image=data_url).id)
-    return ids
+        hashes.append(digest)
+    return ids, hashes, reused
+
+
+# Which model of each service can look at a picture (IMPORT_VISION_MODEL overrides it; "off" switches it off).
+VISION_MODELS = {'groq': 'qwen/qwen3.8-27b', 'openai': 'gpt-4o-mini', 'gemini': 'gemini-2.5-flash-lite'}
+VISION_ASK = (
+    'This picture comes from a housing ad. Answer with JSON only: {"property": true or false}. '
+    "true if it shows the property: a building, a house from outside, a yard, a room or any interior, land, a floor plan. "
+    "false if it is mainly text or a poster, an advertising banner, a logo, a screenshot, a portrait of a person, "
+    "a car, or anything else that is not the property.")
+
+
+def photo_shows_property(data_url):
+    """True or False from a model that can see pictures; None when no such model can be asked."""
+    found = ai.providers()
+    if not found or cache.get('import_vision_rest'):
+        return None
+    provider = found[0]
+    model = os.environ.get('IMPORT_VISION_MODEL', '').strip() or VISION_MODELS.get(provider['name'])
+    if not model or model == 'off':
+        return None
+    payload = {'model': model, 'temperature': 0, 'max_tokens': 400, 'response_format': {'type': 'json_object'},
+               'messages': [{'role': 'user', 'content': [
+                   {'type': 'text', 'text': VISION_ASK}, {'type': 'image_url', 'image_url': {'url': data_url}}]}]}
+    try:
+        data = ai.post_json('/chat/completions', payload, timeout=60, provider=provider)
+        answer = json.loads(ai._strip_fence(data['choices'][0]['message']['content'] or ''))
+        if not isinstance(answer, dict) or not isinstance(answer.get('property'), bool):
+            raise ValueError('unexpected answer')
+        return answer['property']
+    except (ai.AIError, KeyError, IndexError, TypeError, ValueError) as exc:
+        print(f'[import] photo check skipped: {str(exc)[:200]}')
+        # a model that is missing or not allowed for this key will not appear a minute later: rest longer
+        gone = getattr(exc, 'status', None) in (400, 401, 403, 404)
+        cache.set('import_vision_rest', 1, 60 * 60 if gone else 90)
+        return None
 
 
 # ------------------------------------------------------------------ 5. publishing
@@ -597,6 +687,19 @@ def is_running():
     return SiteSetting.get('import_lock', '') > timezone.now().strftime(_STAMP)
 
 
+def site_checks(f):
+    """The checks the site runs on every listing (scam wording, links, a price far from similar listings, a
+    text copied from another seller) - run here before the ad is published instead of after."""
+    draft = Listing(title=f['title'], desc=f['desc'], price=str(f['price']), currency=f['currency'],
+                    district=f['district'] or 'Jizzax shahri', deal=f['deal'], type_key=f['type_key'],
+                    rooms=f.get('rooms'), area=f.get('area') or 0, seller=settings.SUPPORT_USERNAME)
+    try:
+        return ai.rule_checks(draft)
+    except Exception as exc:
+        print(f'[import] site checks skipped: {exc}')
+        return []
+
+
 def process_post(source, post, dry_run=False):
     """Decide what one new post becomes. Returns (status, fields, reasons). Raises ai.AIError when the AI
     cannot be asked (the post is then left for the next run)."""
@@ -610,7 +713,7 @@ def process_post(source, post, dry_run=False):
     # name no town at all. The post itself has to name another city or region.
     if raw.get('in_region') is False and ELSEWHERE_RE.search(text):
         return 'skipped', {}, ["Jizzax viloyatidan tashqarida"]
-    f, reasons = normalize(raw, text)
+    f, reasons = normalize(raw, text, channel_district(source))
     fp = fingerprint(f)
     if is_duplicate(f, fp):
         return 'duplicate', f, ["Bu e'lon allaqachon bor"]
@@ -618,11 +721,20 @@ def process_post(source, post, dry_run=False):
     f.update(lat=round(lat, 6), lng=round(lng, 6), precise=precise)
     if not precise and not (loose_map() and f['district'] and (f['map_query'] or f['address'])):
         reasons.append("Aniq manzil xaritadan topilmadi (tuman markaziga qo'yildi)")
-    f['image_ids'] = [] if dry_run else save_photos(post['photos'])
+    f['image_ids'], f['photo_hashes'], reused = ([], [], 0) if dry_run else save_photos(post['photos'], used_photo_hashes())
     if not post['photos']:
         reasons.append("Rasm yo'q" + (" (faqat video)" if post.get('has_video') else ''))
     elif not dry_run and not f['image_ids']:
-        reasons.append("Rasmlarni yuklab bo'lmadi")
+        reasons.append("Rasmlari boshqa e'londa ishlatilgan" if reused else "Yaroqli rasm yo'q (yuklanmadi yoki juda kichik)")
+    if not reasons:
+        reasons += site_checks(f)
+    # The last look, only at ads that passed everything else: does the first picture show the property at all?
+    if not reasons and not dry_run:
+        cover = ListingImage.objects.filter(id=f['image_ids'][0]).first()
+        seen = photo_shows_property(cover.image) if cover else None
+        f['photo_check'] = {True: 'ok', False: 'not_property', None: 'unchecked'}[seen]
+        if seen is False:
+            reasons.append("Birinchi rasm uy-joy rasmi emas (AI rasmni ko'rib chiqdi)")
     return ('review' if reasons else 'published'), f, reasons
 
 

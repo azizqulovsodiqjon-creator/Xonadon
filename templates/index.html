@@ -127,15 +127,16 @@
     </div>
   </div>
 
-  <section class="vip-section">
+  <section class="vip-section hidden">
     <div class="vip-head">
       <div><h2>VIP e'lonlar</h2></div>
     </div>
     <div class="vip-scroll" id="vipScroll"></div>
   </section>
 
-  <div class="results-bar"><h2 class="results-title">Barcha e'lonlar</h2><div class="results-count"><b id="regularCount">0</b> ta e'lon</div></div>
-  <section class="grid view-grid" id="regularGrid"></section>
+  <div class="results-bar"><h2 class="results-title">Barcha e'lonlar</h2><div class="results-count"><b id="regularCount">…</b> ta e'lon</div></div>
+  {# Grey placeholder cards, shown until the listings arrive (see renderPublic in static/js/04-home.js). #}
+  <section class="grid view-grid" id="regularGrid">{% for n in "12345678" %}<div class="listing skel" aria-hidden="true"><div class="thumb"></div><div class="body"><div class="skel-line w40"></div><div class="skel-line w90"></div><div class="skel-line w60"></div></div></div>{% endfor %}</section>
 
   <footer class="site-footer">
     <div class="footer-top">

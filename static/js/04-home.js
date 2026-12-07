@@ -3,9 +3,23 @@
   /* =========================================================
      HOME: VIP + oddiy grid
   ==========================================================*/
+  // Same markup as the placeholders in templates/index.html (#regularGrid).
+  function skeletonCards(n){
+    var one = '<div class="listing skel" aria-hidden="true"><div class="thumb"></div><div class="body">' +
+      '<div class="skel-line w40"></div><div class="skel-line w90"></div><div class="skel-line w60"></div></div></div>';
+    return new Array(n + 1).join(one);
+  }
+
   function renderPublic(){
     var vipWrap = document.getElementById('vipScroll');
     var regWrap = document.getElementById('regularGrid');
+    if(!listingsLoaded){
+      // The listings are still on their way (photos make the first answer heavy): keep the grey
+      // placeholder cards the page came with, rather than saying there are no listings.
+      if(!regWrap.querySelector('.skel')) regWrap.innerHTML = skeletonCards(8);
+      document.getElementById('regularCount').textContent = '…';
+      return;
+    }
     var filtered = listings.filter(function(l){ return matchesFilters(l, filterState); });
     var vip = filtered.filter(function(l){ return l.vip; });
     var regular = filtered.filter(function(l){ return !l.vip; });
