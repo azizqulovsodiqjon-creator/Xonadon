@@ -113,6 +113,31 @@ class NormalizeTests(TestCase):
         self.assertNotIn('@', f['desc'])
         self.assertIn('96', f['desc'])               # rebuilt from the checked fields instead
 
+    def test_rent_in_thousands_without_a_currency_is_not_taken_for_dollars(self):
+        text = 'Mekrayon 3 xona 4 etaj ijaraga beriladi 2 400  995501511'
+        raw = dict(FLAT_AI, deal='ijara', price=2400, currency='ye', title='Mekrayon 3 xonali kvartira ijaraga beriladi',
+                   address='Mekrayon', map_query='Mikrorayon', desc='Mikrorayonda 3 xonali kvartira ijaraga beriladi.')
+        f, reasons = importer.normalize(raw, text)
+        self.assertTrue(any('valyutasi' in r for r in reasons))
+        _, reasons = importer.normalize(raw, text.replace('2 400', '2 400$'))
+        self.assertEqual(reasons, [])
+        _, reasons = importer.normalize(dict(raw, price=400), text.replace('2 400', '400'))
+        self.assertEqual(reasons, [])                               # a few hundred can only be dollars
+
+    def test_rough_title_is_rebuilt_from_the_fields(self):
+        raw = dict(FLAT_AI, title='Olmazor City 4 xonali 4 etajli dom sotiladi')
+        f, _ = importer.normalize(raw, importer._to_text(FLAT_TEXT))
+        self.assertEqual(f['title'], 'Olmazor City: 4 xonali kvartira sotiladi')
+        f, _ = importer.normalize(dict(FLAT_AI, title='Olmazor Cityda 4 xonali kvartira'), importer._to_text(FLAT_TEXT))
+        self.assertTrue(f['title'].endswith('sotiladi'))
+
+    def test_street_slang_does_not_reach_the_description(self):
+        raw = dict(FLAT_AI, desc="Olmazor City hududida 4 xonali kvartira sotiladi. Kvartira 4-etajda joylashgan. Ataplana yug.")
+        f, _ = importer.normalize(raw, importer._to_text(FLAT_TEXT))
+        self.assertNotIn('etaj', f['desc'])
+        self.assertNotIn('yug', f['desc'])
+        self.assertIn('4 xonali kvartira', f['desc'])
+
     def test_unreal_price_is_flagged(self):
         _, reasons = importer.normalize(dict(FLAT_AI, price=29), importer._to_text(FLAT_TEXT))
         self.assertTrue(any('Narx' in r for r in reasons))
