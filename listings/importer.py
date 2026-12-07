@@ -331,6 +331,23 @@ def _tidy(value, limit):
     return re.sub(r'[ \t]+', ' ', s).strip()[:limit].strip()
 
 
+TITLE_END_RE = re.compile(r"(sotiladi|ijaraga beriladi)$")
+SLOPPY_RE = re.compile(r"(etaj|этаж|\bkoca\b|\bmfy\w*|\bdom\b|\bmikrayon|\bmekrayon)", re.I)
+# Words of a post's street slang that must not reach a description as they are.
+ROUGH_RE = re.compile(r"(etaj|этаж|\bkoca\b|atapl[ea]n|otoplen|\byug\b|\bmoshin\b|\bmekrayon|\bmikrayon|\bpustoy|\bxaladen|\bkansaner)", re.I)
+# What says "this price is in dollars" in a post.
+DOLLAR_RE = re.compile(r"(\$|\by\.?\s?e\b|у\.?\s?е\b|dollar|доллар|usd|\d\s?&)", re.I)
+
+
+def compose_title(f):
+    """A plain title built only from the fields: "Stadion ko'chasi: 2 xonali kvartira ijaraga beriladi"."""
+    kind = {'kvartira': 'kvartira', 'hovli': 'hovli', 'tijorat': 'tijorat binosi', 'yer': 'yer uchastkasi'}[f['type_key']]
+    action = {'sotuv': 'sotiladi', 'ijara': 'ijaraga beriladi', 'kunlik': 'kunlik ijaraga beriladi'}[f['deal']]
+    place = f.get('map_query') or f.get('address') or f.get('district') or 'Jizzax'
+    what = f"{f['rooms']} xonali {kind}" if f.get('rooms') else kind
+    return _tidy(f'{place}: {what} {action}', 100)
+
+
 def compose_desc(f):
     """A plain description built only from the fields - used when the AI's own text cannot be trusted."""
     kind = {'kvartira': 'kvartira', 'hovli': 'hovli', 'tijorat': 'tijorat binosi', 'yer': 'yer uchastkasi'}[f['type_key']]
@@ -392,6 +409,9 @@ def normalize(raw, text, default_district=''):
             reasons.append("Narx shubhali (juda kichik yoki juda katta)")
         elif not price_stands_in(price, text):
             reasons.append("Narx postdagi raqamlarga mos kelmadi")
+        elif currency == 'ye' and f['deal'] != 'sotuv' and price >= 1000 and not DOLLAR_RE.search(text):
+            # "ijaraga beriladi 2 400" is 2,4 million so'm far more often than 2400 dollars a month
+            reasons.append("Narx valyutasi aniq emas (dollar yoki so'm?)")
     f['price'] = price
     f['currency'] = currency or 'ye'
 
@@ -423,15 +443,17 @@ def normalize(raw, text, default_district=''):
         reasons.append("Telefon raqami topilmadi")
 
     f['title'] = _tidy(raw.get('title'), 100)
-    if len(f['title']) < 8:
-        kind = ai.TYPE_KEYS[f['type_key']].split('/')[0]
-        f['title'] = _tidy(f"{f['district'] or 'Jizzax'}: {kind.lower()} "
-                           + {'sotuv': 'sotiladi', 'ijara': 'ijaraga', 'kunlik': 'kunlik ijaraga'}[f['deal']], 100)
+    # The AI sometimes copies the post's own rough wording ("Stadion Koca 2 xonali 3 etajli ijara beriladi").
+    # A title that does not end as asked, or carries such words, is built from the checked fields instead.
+    if len(f['title']) < 8 or not TITLE_END_RE.search(f['title']) or SLOPPY_RE.search(f['title']):
+        f['title'] = compose_title(f)
     desc = _tidy(str(raw.get('desc') or '').replace('\n', ' '), 1200)
     # Whatever the AI was told, it sometimes repeats the price, says how to call, or calls the seller the
     # owner. Such sentences are dropped: the price and the phone have their own places on the listing.
+    # So are sentences that carry the post's street slang over untranslated ("Ataplana yug", "4-etajda").
     kept = [s for s in re.split(r'(?<=[.!?])\s+', desc)
-            if s and not FILLER_RE.search(s) and (f['owner'] or not re.search(r'\begasi', s, re.I))]
+            if s and not FILLER_RE.search(s) and not ROUGH_RE.search(s)
+            and (f['owner'] or not re.search(r'\begasi', s, re.I))]
     desc = ' '.join(kept)
     # The AI's text may only use numbers that stand in the post itself.
     if len(desc) < 30 or not ai.grounded(f['title'] + ' ' + desc, text):
