@@ -289,10 +289,27 @@ class RunTests(RunTestBase):
         self.assertEqual(self._run()['published'], 1)              # and the lock was released
 
     def test_minute_limit_of_the_ai_is_waited_out(self):
-        limit = ai.AIError('groq HTTP 429: rate limit reached, tokens per minute')
+        # the service's real wording: "today" in it must not be taken for a used-up daily allowance
+        limit = ai.AIError('groq HTTP 429: Rate limit reached on tokens per minute (TPM): Limit 8000, Used 6692. '
+                           'Please try again in 4.2s. Need more tokens? Upgrade to Dev Tier today')
         limit.status = 429
         with mock.patch.object(ai, 'chat', side_effect=[limit, json.dumps(FLAT_AI)]):
             self.assertEqual(importer.run()['published'], 1)
+
+    def test_daily_limit_of_the_ai_ends_the_run(self):
+        limit = ai.AIError('groq HTTP 429: Rate limit reached on tokens per day (TPD): Limit 200000')
+        limit.status = 429
+        with mock.patch.object(ai, 'chat', side_effect=[limit, json.dumps(FLAT_AI)]) as chat:
+            summary = importer.run()
+        self.assertEqual((chat.call_count, summary['published']), (1, 0))
+        self.assertEqual(ImportedPost.objects.count(), 0)          # the post stays for the next run
+
+    def test_questions_to_the_ai_are_spread_out(self):
+        self.pages['https://t.me/s/jizzax_uy'] = _page(*[
+            _post_html(20 + n, FLAT_TEXT.replace('123-45-67', f'123-45-6{n}')) for n in range(3)])
+        with mock.patch.object(importer.time, 'sleep') as sleep:
+            self._run()
+        self.assertEqual(len([c for c in sleep.call_args_list if c.args and c.args[0] > 10]), 2)
 
     def test_dry_run_saves_nothing(self):
         summary = self._run(dry_run=True)

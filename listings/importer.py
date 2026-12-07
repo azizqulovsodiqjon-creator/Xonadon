@@ -90,6 +90,11 @@ def loose_map():
     return SiteSetting.get('import_loose_map', '1') == '1'
 
 
+def ai_gap():
+    """Seconds between two questions to the AI."""
+    return _int_env('IMPORT_AI_GAP', 16)
+
+
 def every_hours():
     return _int_env('IMPORT_EVERY_HOURS', 3)
 
@@ -275,7 +280,8 @@ def extract(text):
             # The free allowance is counted per minute, and ai.chat rests a service for a minute after it runs
             # out - so a wait of that length is usually all it takes. A used-up daily allowance is not waited for.
             said = str(exc).lower()
-            minute_limit = (getattr(exc, 'status', None) == 429 or 'resting' in said) and 'day' not in said
+            daily = 'per day' in said or '(tpd)' in said or '(rpd)' in said
+            minute_limit = (getattr(exc, 'status', None) == 429 or 'resting' in said) and not daily
             if not minute_limit or attempt == 2:
                 raise
             time.sleep(65)
@@ -627,6 +633,7 @@ def run(handles=None, dry_run=False, log=None, max_ai=None):
         if not dry_run:
             summary['expired'] = expire_old()
         budget = max_ai if max_ai is not None else ai_per_run()
+        last_ai = 0
         cutoff = timezone.now() - timedelta(days=max_age_days())
         sources = ImportSource.objects.filter(active=True)
         if handles:
@@ -654,6 +661,14 @@ def run(handles=None, dry_run=False, log=None, max_ai=None):
                         log(f'  {source.handle}/{post["id"]}: left for the next run (AI allowance for this run is used up)')
                         continue
                     budget -= 1
+                    # The free AI counts tokens per minute and one post takes about a quarter of that
+                    # allowance, so the questions are spread out rather than sent one after another.
+                    wait = ai_gap() - (time.time() - last_ai)
+                    if wait > 0 and last_ai:
+                        time.sleep(wait)
+                    last_ai = time.time()
+                    if not dry_run:
+                        _extend_lock()
                 try:
                     status, f, reasons = process_post(source, post, dry_run=dry_run)
                 except ai.AIError as exc:
@@ -676,8 +691,6 @@ def run(handles=None, dry_run=False, log=None, max_ai=None):
                     reasons=reasons, data=f, fingerprint=fingerprint(f) if f.get('phone') else '')
                 if status == 'published':
                     publish(item)
-                if worth_asking(post['text']):
-                    time.sleep(1.5)      # stay well inside the free AI allowance per minute
             if not dry_run:
                 ImportSource.objects.filter(pk=source.pk).update(
                     last_run_at=timezone.now(), last_error=error,
