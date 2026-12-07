@@ -11,6 +11,9 @@
      MA'LUMOTLAR BAZASI
   ==========================================================*/
   var listings = [];
+  // false until the first answer from the server: until then the home page shows grey
+  // placeholder cards instead of "no listings".
+  var listingsLoaded = false;
   var nextListingId = 1;
   var adminTab = "listings";
   var lastPage = "pageHome";

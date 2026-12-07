@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -44,9 +45,10 @@ FLAT_AI = {
 }
 
 
-def _jpeg():
+def _jpeg(seed='', size=(400, 300)):
+    """A picture whose bytes differ from one `seed` to another, as two real photos do."""
     buf = io.BytesIO()
-    Image.new('RGB', (40, 30), (120, 140, 160)).save(buf, 'JPEG')
+    Image.new('RGB', size, tuple(hashlib.md5(seed.encode('utf-8')).digest()[:3])).save(buf, 'JPEG')
     return buf.getvalue()
 
 
@@ -126,6 +128,11 @@ class RunTestBase(TestCase):
         self.fetched = []
         self.pages = {'https://t.me/s/jizzax_uy': _page(_post_html(11, FLAT_TEXT))}
         self.map_hit = [{'lat': '40.1234', 'lon': '67.8321', 'place_rank': 22}]
+        self.photo_bytes = _jpeg
+        # the model that looks at pictures is a network call of its own; by default it says "a property"
+        look = mock.patch.object(importer, 'photo_shows_property', return_value=True)
+        self.look = look.start()
+        self.addCleanup(look.stop)
         for target, value in ((importer, 'http_get'), (importer.time, 'sleep')):
             patcher = mock.patch.object(target, value, side_effect=self._http if value == 'http_get' else None)
             patcher.start()
@@ -140,7 +147,7 @@ class RunTestBase(TestCase):
                 return json.dumps([{'lat': '40.1332', 'lon': '67.8234', 'place_rank': 16}]).encode('utf-8')
             return json.dumps(self.map_hit).encode('utf-8')
         if 'telesco.pe' in url:
-            return _jpeg()
+            return self.photo_bytes(url)
         raise OSError('unexpected url ' + url)
 
     def _run(self, answer=FLAT_AI, **kw):
@@ -288,6 +295,60 @@ class RunTests(RunTestBase):
         self.assertEqual(ImportedPost.objects.count(), 0)
         self.assertEqual(self._run()['published'], 1)              # and the lock was released
 
+    def test_post_that_names_no_town_takes_the_place_in_the_channel_name(self):
+        self.assertEqual(self._run(dict(FLAT_AI, district=None))['published'], 1)
+        self.assertEqual(Listing.objects.get().district, 'Jizzax shahri')
+        dostlik = ImportSource(handle='dostlik_elonlari', title="DOʻSTLIK EʼLONLARI | Rasmiy Kanal")
+        self.assertEqual(importer.channel_district(dostlik), "Do'stlik tumani")
+
+    def test_post_that_names_no_town_in_a_channel_without_a_place_waits(self):
+        ImportSource.objects.filter(pk=self.source.pk).update(handle='uy_bozor', title='Uy bozor')
+        self.pages = {'https://t.me/s/uy_bozor': _page(_post_html(11, FLAT_TEXT, channel='uy_bozor'), title='Uy bozor')}
+        self.assertEqual(self._run(dict(FLAT_AI, district=None))['review'], 1)
+
+    def test_price_the_post_does_not_show_waits_for_the_admin(self):
+        self.assertEqual(self._run(dict(FLAT_AI, price=31000))['review'], 1)
+        self.assertTrue(any('mos kelmadi' in r for r in ImportedPost.objects.get().reasons))
+        self.assertTrue(importer.price_stands_in(2500000, 'ijara 2 mln 500 ming, tel 90 123 45 67'))
+        self.assertTrue(importer.price_stands_in(1800000, "narxi 1.800 million so'm"))
+        self.assertFalse(importer.price_stands_in(901234, 'narxi kelishiladi, tel 90 123 45 67'))   # a phone is not a price
+
+    def test_picture_that_is_not_the_property_waits_for_the_admin(self):
+        self.look.return_value = False
+        self.assertEqual(self._run()['review'], 1)
+        item = ImportedPost.objects.get()
+        self.assertEqual(item.data['photo_check'], 'not_property')
+        self.assertTrue(any('rasm' in r.lower() for r in item.reasons))
+
+    def test_ad_is_published_when_no_model_can_look_at_pictures(self):
+        self.look.return_value = None
+        self.assertEqual(self._run()['published'], 1)
+        self.assertEqual(ImportedPost.objects.get().data['photo_check'], 'unchecked')
+
+    def test_pictures_are_looked_at_only_for_ads_that_passed_the_rest(self):
+        self._run(dict(FLAT_AI, price=None))
+        self.look.assert_not_called()
+
+    def test_tiny_pictures_are_not_used(self):
+        self.photo_bytes = lambda url: _jpeg(url, size=(120, 90))
+        self.assertEqual(self._run()['review'], 1)
+        self.assertEqual(ListingImage.objects.count(), 0)
+
+    def test_pictures_seen_under_another_ad_are_not_used_again(self):
+        self._run()
+        other = FLAT_TEXT.replace('123-45-67', '765-43-21').replace('29 000', '35 000')
+        self.pages['https://t.me/s/jizzax_uy'] = _page(_post_html(11, FLAT_TEXT), _post_html(12, other))
+        self.photo_bytes = lambda url: _jpeg(url.replace('photo12_', 'photo11_'))     # the same two pictures again
+        summary = self._run(dict(FLAT_AI, price=35000))
+        self.assertEqual(summary['review'], 1)
+        self.assertTrue(any('boshqa' in r for r in ImportedPost.objects.get(external_id='12').reasons))
+        self.assertEqual(ListingImage.objects.count(), 2)
+
+    def test_scam_wording_waits_for_the_admin(self):
+        answer = dict(FLAT_AI, desc="Olmazor City hududida 4 xonali kvartira sotiladi. Oldindan to'lov kartaga o'tkaziladi.")
+        self.assertEqual(self._run(answer)['review'], 1)
+        self.assertTrue(any('firibgarlik' in r for r in ImportedPost.objects.get().reasons))
+
     def test_minute_limit_of_the_ai_is_waited_out(self):
         # the service's real wording: "today" in it must not be taken for a used-up daily allowance
         limit = ai.AIError('groq HTTP 429: Rate limit reached on tokens per minute (TPM): Limit 8000, Used 6692. '
@@ -361,6 +422,40 @@ class RunTests(RunTestBase):
             summary = importer.run()
         self.assertFalse(summary['ok'])
         self.assertEqual(self.fetched, [])
+
+
+class PhotoLookTests(TestCase):
+    PICTURE = 'data:image/jpeg;base64,AAAA'
+
+    def setUp(self):
+        cache.clear()
+        env = mock.patch.dict(os.environ, {'AI_API_KEY': 'gsk_test', 'AI_PROVIDER': 'groq'})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _answer(self, text):
+        return {'choices': [{'message': {'content': text}}]}
+
+    def test_the_picture_goes_to_a_model_that_can_see(self):
+        with mock.patch.object(ai, 'post_json', return_value=self._answer('{"property": true}')) as post:
+            self.assertIs(importer.photo_shows_property(self.PICTURE), True)
+        payload = post.call_args.args[1]
+        self.assertEqual(payload['model'], importer.VISION_MODELS['groq'])
+        self.assertEqual(payload['messages'][0]['content'][1]['image_url']['url'], self.PICTURE)
+        with mock.patch.object(ai, 'post_json', return_value=self._answer('```json\n{"property": false}\n```')):
+            self.assertIs(importer.photo_shows_property(self.PICTURE), False)
+
+    def test_a_missing_model_is_not_asked_again_for_a_while(self):
+        gone = ai.AIError('groq HTTP 404: model not found')
+        gone.status = 404
+        with mock.patch.object(ai, 'post_json', side_effect=gone) as post:
+            self.assertIsNone(importer.photo_shows_property(self.PICTURE))
+            self.assertIsNone(importer.photo_shows_property(self.PICTURE))
+        self.assertEqual(post.call_count, 1)
+
+    def test_an_odd_answer_counts_as_not_checked(self):
+        with mock.patch.object(ai, 'post_json', return_value=self._answer('I think it is a nice flat')):
+            self.assertIsNone(importer.photo_shows_property(self.PICTURE))
 
 
 class AdminApiTests(RunTestBase):

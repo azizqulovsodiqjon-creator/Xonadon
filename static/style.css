@@ -1082,3 +1082,15 @@
 .imp-badge.imp-published{background:var(--turquoise-soft);color:var(--turquoise);}
 .imp-badge.imp-rejected{background:var(--red-soft);color:var(--red);}
 @media (max-width:600px){.imp-photo{width:100%;height:150px;}}
+
+/* Loading placeholders: grey cards in the shape of a listing, shown until the listings arrive */
+.listing.skel{pointer-events:none;}
+.listing.skel:hover{transform:none;}
+.listing.skel .thumb,.skel-line{background:linear-gradient(100deg,rgba(var(--ink-rgb),0.07) 30%,rgba(var(--ink-rgb),0.14) 50%,rgba(var(--ink-rgb),0.07) 70%);background-size:300% 100%;animation:skel-shine 1.4s ease-in-out infinite;}
+.skel-line{height:13px;border-radius:7px;margin:3px 0;}
+.skel-line.w40{width:40%;height:20px;}
+.skel-line.w90{width:90%;}
+.skel-line.w60{width:60%;}
+.grid.view-compact .listing.skel .skel-line.w90,.grid.view-compact .listing.skel .skel-line.w60{display:none;}
+@keyframes skel-shine{from{background-position:100% 0;}to{background-position:0 0;}}
+@media (prefers-reduced-motion:reduce){.listing.skel .thumb,.skel-line{animation:none;}}
