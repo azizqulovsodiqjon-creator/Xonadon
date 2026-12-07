@@ -308,8 +308,35 @@ class RunTests(RunTestBase):
         self.pages['https://t.me/s/jizzax_uy'] = _page(*[
             _post_html(20 + n, FLAT_TEXT.replace('123-45-67', f'123-45-6{n}')) for n in range(3)])
         with mock.patch.object(importer.time, 'sleep') as sleep:
-            self._run()
+            self._run(max_publish=5)
         self.assertEqual(len([c for c in sleep.call_args_list if c.args and c.args[0] > 10]), 2)
+
+    def _three_ads(self):
+        hour = timedelta(hours=1)
+        now = timezone.now()
+        self.pages['https://t.me/s/jizzax_uy'] = _page(*[
+            _post_html(20 + n, FLAT_TEXT.replace('123-45-67', f'123-45-6{n}'), when=now - (5 - n) * hour) for n in range(3)])
+
+    def test_a_run_publishes_two_ads_newest_first_and_leaves_the_rest(self):
+        self._three_ads()
+        self.assertEqual(self._run()['published'], 2)
+        self.assertEqual(self.chat.call_count, 2)                   # the third was not even read by the AI
+        self.assertEqual(set(ImportedPost.objects.values_list('external_id', flat=True)), {'21', '22'})
+        self.assertEqual(self._run()['published'], 1)               # the next run takes the one that was left
+        self.assertEqual(Listing.objects.count(), 3)
+
+    def test_ad_waiting_for_the_admin_does_not_use_up_the_share(self):
+        self._three_ads()
+        answers = [json.dumps(dict(FLAT_AI, price=None)), json.dumps(FLAT_AI), json.dumps(FLAT_AI)]
+        with mock.patch.object(ai, 'chat', side_effect=answers):
+            summary = importer.run()
+        self.assertEqual((summary['review'], summary['published']), (1, 2))
+
+    def test_complete_ads_go_out_as_top_and_every_third_as_vip(self):
+        self._three_ads()
+        self._run(max_publish=3)
+        tiers = [(x.top, x.vip, x.posted_tier) for x in Listing.objects.order_by('id')]
+        self.assertEqual(tiers, [(True, False, 'top'), (True, False, 'top'), (False, True, 'vip')])
 
     def test_dry_run_saves_nothing(self):
         summary = self._run(dry_run=True)
@@ -370,10 +397,21 @@ class AdminApiTests(RunTestBase):
         self.assertTrue(r.json()['ok'])
         listing = Listing.objects.get()
         self.assertEqual(listing.price, '31000')
+        self.assertEqual((listing.top, listing.vip), (False, False))     # ordinary unless the admin picks a tier
         self.assertEqual(ListingImage.objects.filter(listing=listing).count(), 2)
         item.refresh_from_db()
         self.assertEqual((item.status, item.listing_id), ('published', listing.id))
         self.assertEqual(self._json(f'/api/admin/imports/{item.id}/decide/', {'decision': 'publish'}).status_code, 404)
+
+    def test_admin_picks_the_tier_of_an_ad_that_waited(self):
+        self._run(dict(FLAT_AI, price=None))
+        item = ImportedPost.objects.get()
+        self._admin()
+        r = self._json(f'/api/admin/imports/{item.id}/decide/',
+                       {'decision': 'publish', 'fields': {'price': '31 000', 'currency': 'ye', 'tier': 'vip'}})
+        self.assertTrue(r.json()['ok'])
+        listing = Listing.objects.get()
+        self.assertEqual((listing.top, listing.vip, listing.posted_tier), (False, True, 'vip'))
 
     def test_admin_rejects_and_the_photos_go(self):
         self._run(dict(FLAT_AI, price=None))

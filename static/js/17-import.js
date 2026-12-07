@@ -53,7 +53,8 @@
       (last.errors && last.errors.length ? ' · <span class="imp-err">' + escapeHtml(last.errors[0]) + '</span>' : '') : "Hali tekshirilmagan.";
     return '<div class="imp-box">' +
       '<div class="imp-head"><b>Telegram kanallar</b>' +
-        '<span class="ai-muted">' + (d.auto ? 'Har ' + d.everyHours + ' soatda o\'zi tekshiradi' : 'Avtomatik tekshiruv o\'chirilgan') + ' · oxirgi ' + d.maxAgeDays + ' kunlik postlar o\'qiladi · chiqqan e\'lon ' + d.keepDays + ' kundan keyin o\'chadi</span></div>' +
+        '<span class="ai-muted">' + (d.auto ? 'Har ' + d.everyHours + ' soatda o\'zi tekshiradi va ' + d.publishPerRun + ' tagacha e\'lon chiqaradi' : 'Avtomatik tekshiruv o\'chirilgan') +
+          ' · to\'liq e\'lonlar TOP, har uchinchisi VIP bo\'lib chiqadi · oxirgi ' + d.maxAgeDays + ' kunlik postlar o\'qiladi · chiqqan e\'lon ' + d.keepDays + ' kundan keyin o\'chadi</span></div>' +
       (d.aiConfigured ? '' : '<div class="imp-warn">AI ulanmagan — import AI siz ishlamaydi. Serverga AI_API_KEY qo\'shilishi kerak.</div>') +
       (rows || '<div class="ai-muted" style="padding:8px 0;">Hali kanal qo\'shilmagan.</div>') +
       '<div class="imp-add">' +
@@ -91,6 +92,7 @@
               '<select class="imp-input" data-f="district"><option value="">Tuman...</option>' + opts + '</select>' +
               '<input class="imp-input" data-f="rooms" inputmode="numeric" placeholder="Xona" value="' + escapeHtml(f.rooms == null ? '' : String(f.rooms)) + '">' +
               '<input class="imp-input" data-f="area" inputmode="numeric" placeholder="Maydon, m²" value="' + escapeHtml(f.area ? String(f.area) : '') + '">' +
+              '<select class="imp-input" data-f="tier" title="E\'lon turi"><option value="regular">Oddiy e\'lon</option><option value="top">TOP</option><option value="vip">VIP</option></select>' +
             '</div>' +
             '<details class="imp-orig"><summary>Postning asl matni</summary><div class="qdesc">' + escapeHtml(q.text).replace(/\n/g, '<br>') + '</div></details>' +
           '</div>' +

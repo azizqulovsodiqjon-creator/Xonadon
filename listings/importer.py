@@ -73,7 +73,7 @@ def max_age_days():
 
 
 def max_pages():
-    return _int_env('IMPORT_MAX_PAGES', 15)
+    return _int_env('IMPORT_MAX_PAGES', 8)
 
 
 def keep_days():
@@ -96,7 +96,12 @@ def ai_gap():
 
 
 def every_hours():
-    return _int_env('IMPORT_EVERY_HOURS', 3)
+    return _int_env('IMPORT_EVERY_HOURS', 1)
+
+
+def publish_per_run():
+    """How many ads one run may publish by itself (with a run an hour: that many an hour)."""
+    return _int_env('IMPORT_PUBLISH_PER_RUN', 2)
 
 
 class ImportError_(Exception):
@@ -537,7 +542,8 @@ def publish(item):
         type=ai.TYPE_KEYS[f['type_key']], type_key=f['type_key'], repair=f.get('repair') or '',
         condition=f.get('condition') or '', phone='+998' + f['phone'], seller=settings.SUPPORT_USERNAME,
         owner_role='Uy egasi' if f.get('owner') else SOURCE_ROLE, owner=bool(f.get('owner')),
-        mortgage=bool(f.get('mortgage')), deal=f['deal'])
+        mortgage=bool(f.get('mortgage')), deal=f['deal'],
+        vip=f.get('tier') == 'vip', top=f.get('tier') == 'top')
     ListingImage.objects.filter(id__in=f.get('image_ids') or [], listing__isnull=True).update(listing=listing)
     item.listing = listing
     item.status = 'published'
@@ -620,7 +626,15 @@ def process_post(source, post, dry_run=False):
     return ('review' if reasons else 'published'), f, reasons
 
 
-def run(handles=None, dry_run=False, log=None, max_ai=None):
+def next_auto_tier():
+    """The tier of the next ad the importer publishes by itself: such ads are complete, so they go out as
+    TOP, and every third of them as VIP (the site owner's rule)."""
+    count = _as_int(SiteSetting.get('import_tier_count', '0'), 0, 10 ** 9) or 0
+    SiteSetting.put('import_tier_count', str(count + 1))
+    return 'vip' if (count + 1) % 3 == 0 else 'top'
+
+
+def run(handles=None, dry_run=False, log=None, max_ai=None, max_publish=None):
     """Read every active source once. Returns a summary dict."""
     log = log or (lambda *a: None)
     summary = {'ok': True, 'seen': 0, 'new': 0, 'published': 0, 'review': 0, 'skipped': 0, 'duplicate': 0,
@@ -633,11 +647,42 @@ def run(handles=None, dry_run=False, log=None, max_ai=None):
         if not dry_run:
             summary['expired'] = expire_old()
         budget = max_ai if max_ai is not None else ai_per_run()
+        quota = max_publish if max_publish is not None else publish_per_run()
         last_ai = 0
         cutoff = timezone.now() - timedelta(days=max_age_days())
         sources = ImportSource.objects.filter(active=True)
         if handles:
             sources = sources.filter(handle__in=handles)
+
+        def handle_post(source, post):
+            """Decide and save one post. False when the AI cannot be asked (the post stays for the next run)."""
+            try:
+                status, f, reasons = process_post(source, post, dry_run=dry_run)
+            except ai.AIError as exc:
+                summary['errors'].append(f'AI: {exc}')
+                log(f'  AI is not answering ({exc}) - stopping; unread posts stay for the next run')
+                return False
+            except Exception as exc:     # one odd post must not stop the rest; it is tried again next run
+                summary['errors'].append(f'{source.handle}/{post["id"]}: {exc}'[:200])
+                return True
+            summary['new'] += 1
+            summary[status] += 1
+            log(f'  {source.handle}/{post["id"]}: {status}' + (f' - {f.get("title", "")}' if f else '')
+                + (f' [{"; ".join(reasons)}]' if reasons and status != 'published' else ''))
+            if dry_run:
+                return True
+            item = ImportedPost.objects.create(
+                source=source, external_id=str(post['id']), url=post['url'], text=post['text'][:4000],
+                posted_at=post['posted_at'], status='review' if status == 'published' else status,
+                reasons=reasons, data=f, fingerprint=fingerprint(f) if f.get('phone') else '')
+            if status == 'published':
+                item.data['tier'] = next_auto_tier()
+                publish(item)
+            return True
+
+        # First every channel is read. Posts that are plainly not about housing cost no AI question and are
+        # put aside at once; the housing ads of all channels go into one line.
+        waiting = []
         for source in sources:
             error = ''
             if not dry_run:
@@ -654,48 +699,37 @@ def run(handles=None, dry_run=False, log=None, max_ai=None):
             summary['seen'] += len(posts)
             known = set(ImportedPost.objects.filter(source=source, external_id__in=[str(p['id']) for p in posts])
                         .values_list('external_id', flat=True))
-            fresh = [p for p in posts if str(p['id']) not in known and p['posted_at'] and p['posted_at'] >= cutoff]
-            for post in fresh:
+            for post in posts:
+                if str(post['id']) in known or not post['posted_at'] or post['posted_at'] < cutoff:
+                    continue
                 if worth_asking(post['text']):
-                    if budget <= 0:
-                        log(f'  {source.handle}/{post["id"]}: left for the next run (AI allowance for this run is used up)')
-                        continue
-                    budget -= 1
-                    # The free AI counts tokens per minute and one post takes about a quarter of that
-                    # allowance, so the questions are spread out rather than sent one after another.
-                    wait = ai_gap() - (time.time() - last_ai)
-                    if wait > 0 and last_ai:
-                        time.sleep(wait)
-                    last_ai = time.time()
-                    if not dry_run:
-                        _extend_lock()
-                try:
-                    status, f, reasons = process_post(source, post, dry_run=dry_run)
-                except ai.AIError as exc:
-                    summary['errors'].append(f'AI: {exc}')
-                    log(f'  AI is not answering ({exc}) - stopping; unread posts stay for the next run')
-                    budget = 0
-                    break
-                except Exception as exc:     # one odd post must not stop the rest; it is tried again next run
-                    summary['errors'].append(f'{source.handle}/{post["id"]}: {exc}'[:200])
-                    continue
-                summary['new'] += 1
-                summary[status] += 1
-                log(f'  {source.handle}/{post["id"]}: {status}' + (f' - {f.get("title", "")}' if f else '')
-                    + (f' [{"; ".join(reasons)}]' if reasons and status != 'published' else ''))
-                if dry_run:
-                    continue
-                item = ImportedPost.objects.create(
-                    source=source, external_id=str(post['id']), url=post['url'], text=post['text'][:4000],
-                    posted_at=post['posted_at'], status='review' if status == 'published' else status,
-                    reasons=reasons, data=f, fingerprint=fingerprint(f) if f.get('phone') else '')
-                if status == 'published':
-                    publish(item)
+                    waiting.append((source, post))
+                else:
+                    handle_post(source, post)
             if not dry_run:
                 ImportSource.objects.filter(pk=source.pk).update(
                     last_run_at=timezone.now(), last_error=error,
                     last_post_id=max([source.last_post_id] + [p['id'] for p in posts]),
                     **({'title': channel['title'][:200]} if channel['title'] else {}))
+
+        # Then the ads are taken newest first, whichever channel they are from, until this run has published
+        # its share. The rest stay unread for the next run, so the site fills steadily instead of in one burst.
+        waiting.sort(key=lambda pair: pair[1]['posted_at'], reverse=True)
+        for source, post in waiting:
+            if summary['published'] >= quota or budget <= 0:
+                log(f'  {len(waiting) - waiting.index((source, post))} housing posts left for the next run')
+                break
+            budget -= 1
+            # The free AI counts tokens per minute and one post takes about a quarter of that allowance,
+            # so the questions are spread out rather than sent one after another.
+            wait = ai_gap() - (time.time() - last_ai)
+            if wait > 0 and last_ai:
+                time.sleep(wait)
+            last_ai = time.time()
+            if not dry_run:
+                _extend_lock()
+            if not handle_post(source, post):
+                break
         if not dry_run:
             SiteSetting.put('import_last_run', json.dumps(dict(summary, at=timezone.now().isoformat())))
     finally:
@@ -764,6 +798,7 @@ def admin_imports(request):
     return Response({
         'aiConfigured': ai.configured(), 'auto': SiteSetting.get('import_auto', '1') == '1' and every_hours() > 0,
         'everyHours': every_hours(), 'keepDays': keep_days(), 'maxAgeDays': max_age_days(), 'looseMap': loose_map(),
+        'publishPerRun': publish_per_run(),
         'running': is_running(),
         'lastRun': last_run, 'districts': ai.DISTRICTS,
         'sources': [{'id': s.id, 'handle': s.handle, 'title': s.title, 'active': s.active, 'lastRunAt': s.last_run_at,
@@ -859,6 +894,8 @@ def admin_import_decide(request, item_id):
         f['rooms'] = _as_int(sent.get('rooms'), 1, 30)
     if 'area' in sent:
         f['area'] = _as_int(sent.get('area'), 5, 100000) or 0
+    # an ad that needed a person's look goes out as an ordinary one unless the admin picks TOP or VIP
+    f['tier'] = sent.get('tier') if sent.get('tier') in ('top', 'vip') else 'regular'
     missing = [name for name, ok in (("sarlavha", len(f.get('title') or '') >= 5), ("narx", f.get('price')),
                                      ("telefon", f.get('phone')), ("tuman", f.get('district'))) if not ok]
     if missing:
