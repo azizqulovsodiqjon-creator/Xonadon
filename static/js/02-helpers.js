@@ -61,10 +61,11 @@
   }
   fillIcons();
   function mapListing(item){
-    // The server gives each photo's address, not the picture: `image` is the full one (shown when a
-    // listing is opened), `thumb` a small copy - enough for a card, and many times lighter.
+    // The server gives each photo's address, not the picture. Cards show the full photo too: photos are
+    // already shrunk when uploaded (900px), and the smaller `thumb` copy looked soft on a card while
+    // saving little.
     var imgs = (item.images && item.images.length) ? item.images.map(function(im){ return im.image; }) : [];
-    var cover = imgs.length ? (item.images[0].thumb || imgs[0]) : '';
+    var cover = imgs.length ? imgs[0] : '';
     var isWanted = !!item.is_wanted;
     return {
       id: item.id, price: item.price, currency: item.currency || 'ye', title: item.title, desc: item.desc,
