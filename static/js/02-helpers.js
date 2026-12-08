@@ -61,7 +61,10 @@
   }
   fillIcons();
   function mapListing(item){
+    // The server gives each photo's address, not the picture: `image` is the full one (shown when a
+    // listing is opened), `thumb` a small copy - enough for a card, and many times lighter.
     var imgs = (item.images && item.images.length) ? item.images.map(function(im){ return im.image; }) : [];
+    var cover = imgs.length ? (item.images[0].thumb || imgs[0]) : '';
     var isWanted = !!item.is_wanted;
     return {
       id: item.id, price: item.price, currency: item.currency || 'ye', title: item.title, desc: item.desc,
@@ -74,7 +77,7 @@
       daysAgo: item.created_at ? Math.max(0, Math.floor((Date.now() - new Date(item.created_at).getTime()) / 86400000)) : 0,
       sold: item.sold, viewsCount: item.views_count || 0, likesCount: item.likes_count || 0,
       photos: imgs.length ? imgs : (isWanted ? [WANTED_PLACEHOLDER_IMG] : []),
-      img: imgs.length ? imgs[0] : (isWanted ? WANTED_PLACEHOLDER_IMG : ''),
+      img: imgs.length ? cover : (isWanted ? WANTED_PLACEHOLDER_IMG : ''),
       voiceNote: item.voice_note ? {id: item.voice_note.id, url: item.voice_note.audio} : null,
       isWanted: isWanted,
       translations: item.translations || {}

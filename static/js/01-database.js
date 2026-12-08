@@ -98,6 +98,10 @@
   }
   function applyFilterParamsFromUrl(){
     var params = new URLSearchParams(location.search);
+    // A /jizzax/<slug> page ("Jizzaxda kvartira ijaraga") comes from the server with its filter named on
+    // <body>: it opens with that filter on, whatever was chosen before.
+    var preset = document.body.dataset || {};
+    if(preset.seoDeal){ filterState.deal = preset.seoDeal; filterState.type = preset.seoType || 'all'; }
     if(isPageReload() && FILTER_URL_KEYS.some(function(k){ return params.has(k); })){
       FILTER_URL_KEYS.forEach(function(k){ params.delete(k); });
       var rest = params.toString();
