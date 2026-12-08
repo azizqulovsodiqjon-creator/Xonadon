@@ -47,7 +47,7 @@
     } else {
       regWrap.innerHTML = regular.map(function(l){
         return '<button class="listing" data-id="' + l.id + '">' +
-          '<div class="thumb"><img src="' + l.img + '" alt="">' +
+          '<div class="thumb"><img src="' + l.img + '" alt="" loading="lazy" decoding="async">' +
             (l.sold ? '<div class="sold-sticker">SOTILDI</div>' : '') +
             (l.top ? '<div class="top-badge">TOP</div>' : '') +
             // Shown only while the "Egasi" filter is on, so buyers can

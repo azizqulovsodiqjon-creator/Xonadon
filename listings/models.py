@@ -129,6 +129,9 @@ class ListingImage(models.Model):
     # local disk - Render's free-tier filesystem is wiped on every
     # deploy/restart, which silently discarded every photo before.
     image = models.TextField()
+    # A small copy of the same picture (also a data: URI) for listing cards. Made the first time
+    # /photo/<id>-s.jpg is asked for - see views.listing_photo - so older photos need no backfill.
+    thumb = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

@@ -1,4 +1,5 @@
 import datetime
+import io
 import json
 import os
 import random
@@ -22,7 +23,7 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny, IsAdminUser, SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
-from django.db.models import Q, F, Sum, Count
+from django.db.models import Q, F, Sum, Count, Prefetch
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from .models import (
@@ -184,7 +185,90 @@ def index(request):
     except Exception as exc:
         print(f'[social.retry_missing_instagram] failed: {exc}')
     return render(request, 'index.html', {'google_client_id': settings.GOOGLE_CLIENT_ID,
-                                          'site_base_url': settings.SITE_BASE_URL.rstrip('/')})
+                                          'site_base_url': settings.SITE_BASE_URL.rstrip('/'),
+                                          'seo_links': _seo_links(Listing.objects.filter(sold=False, is_wanted=False))})
+
+
+# ---------------------------------------------------------------- pages for search engines
+# The site is one JavaScript page, and a search engine ranks pages. These give it a page of its own, with its
+# own address, title and text, for what people actually type: "Jizzaxda kvartira ijaraga" and so on. For a
+# visitor each is the home page with that filter already switched on.
+#   slug: (deal, type_key or None, heading, what the listings are - for the description)
+SEO_PAGES = {
+    'kvartira-ijara': ('ijara', 'kvartira', "Jizzaxda kvartira ijaraga", "ijaraga beriladigan kvartiralar"),
+    'kvartira-sotiladi': ('sotuv', 'kvartira', "Jizzaxda kvartira sotiladi", "sotiladigan kvartiralar"),
+    'hovli-sotiladi': ('sotuv', 'hovli', "Jizzaxda hovli sotiladi", "sotiladigan hovli va dachalar"),
+    'hovli-ijara': ('ijara', 'hovli', "Jizzaxda hovli ijaraga", "ijaraga beriladigan hovlilar"),
+    'yer-sotiladi': ('sotuv', 'yer', "Jizzaxda yer sotiladi", "sotiladigan yer uchastkalari"),
+    'tijorat-ijara': ('ijara', 'tijorat', "Jizzaxda do'kon va ofis ijaraga", "ijaraga beriladigan do'kon, ofis va boshqa tijorat binolari"),
+    'tijorat-sotiladi': ('sotuv', 'tijorat', "Jizzaxda tijorat binosi sotiladi", "sotiladigan do'kon, ofis va boshqa tijorat binolari"),
+    'kunlik-ijara': ('kunlik', None, "Jizzaxda kunlik ijara", "kunlik ijaraga beriladigan uy va kvartiralar"),
+}
+_CURRENCY_WORDS = {'ye': "y.e", 'usd': 'USD', 'uzs': "so'm"}
+
+
+def _seo_links(queryset, limit=60):
+    """[{id, title, price}] - the plain links a crawler without JavaScript follows to the listings."""
+    rows = queryset.order_by('-created_at').values_list('id', 'title', 'price', 'currency', 'district')[:limit]
+    return [{'id': i, 'title': title, 'price': f"{price} {_CURRENCY_WORDS.get(currency, '')}".strip(), 'district': district}
+            for i, title, price, currency, district in rows]
+
+
+def _json_ld(data):
+    """A dict as the text of a <script type="application/ld+json"> block, safe to put into the page."""
+    from django.utils.safestring import mark_safe
+    return mark_safe(json.dumps(data, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026'))
+
+
+def _listing_json_ld(listing, url, photo_ids, base):
+    kind = {'kvartira': 'Apartment', 'hovli': 'House', 'yer': 'Landform'}.get(listing.type_key, 'Place')
+    place = {'@type': kind, 'name': listing.title,
+             'address': {'@type': 'PostalAddress', 'addressLocality': listing.district,
+                         'addressRegion': 'Jizzax viloyati', 'addressCountry': 'UZ'},
+             'geo': {'@type': 'GeoCoordinates', 'latitude': listing.lat, 'longitude': listing.lng}}
+    if listing.rooms and kind in ('Apartment', 'House'):
+        place['numberOfRooms'] = listing.rooms
+    if listing.area and kind in ('Apartment', 'House'):
+        place['floorSize'] = {'@type': 'QuantitativeValue', 'value': listing.area, 'unitCode': 'MTK'}
+    data = {'@context': 'https://schema.org', '@type': 'RealEstateListing', 'name': listing.title, 'url': url,
+            'description': (listing.desc or '').split('\n\nManba:')[0][:500],
+            'datePosted': listing.created_at.date().isoformat(), 'about': place}
+    if photo_ids:
+        data['image'] = [f'{base}/photo/{i}.jpg' for i in photo_ids[:6]]
+    from . import ai
+    price = ai.parse_price(listing.price)
+    if price and not listing.is_wanted:
+        data['offers'] = {'@type': 'Offer', 'price': price, 'priceCurrency': 'UZS' if listing.currency == 'uzs' else 'USD',
+                          'availability': 'https://schema.org/InStock', 'url': url,
+                          'businessFunction': 'http://purl.org/goodrelations/v1#' + ('Sell' if listing.deal == 'sotuv' else 'LeaseOut')}
+    return _json_ld(data)
+
+
+@never_cache
+@ensure_csrf_cookie
+def category_page(request, slug):
+    """/jizzax/<slug>: the home page with one filter on, and a title, description, heading and list of links of
+    its own (see SEO_PAGES). An unknown slug is the ordinary home page."""
+    if slug not in SEO_PAGES:
+        return index(request)
+    deal, type_key, heading, what = SEO_PAGES[slug]
+    base = settings.SITE_BASE_URL.rstrip('/')
+    found = Listing.objects.filter(sold=False, is_wanted=False, deal=deal)
+    if type_key:
+        found = found.filter(type_key=type_key)
+    links = _seo_links(found)
+    count = found.count()
+    url = f'{base}/jizzax/{slug}'
+    ctx = {'google_client_id': settings.GOOGLE_CLIENT_ID, 'site_base_url': base,
+           'og_title': f"{heading} — e'lonlar | Jizzax-Joy", 'og_url': url,
+           'og_description': (f"Jizzax shahri va tumanlarida {what}: narxi, rasmlari, xaritadagi joyi va egasining telefoni. "
+                              + (f"Hozir {count} ta e'lon bor." if count else "Yangi e'lonlar har kuni qo'shiladi.")),
+           'seo_h1': heading, 'seo_deal': deal, 'seo_type': type_key or '', 'seo_links': links,
+           'seo_json_ld': _json_ld({
+               '@context': 'https://schema.org', '@type': 'ItemList', 'name': heading, 'url': url, 'numberOfItems': count,
+               'itemListElement': [{'@type': 'ListItem', 'position': n, 'url': f"{base}/elon/{row['id']}", 'name': row['title']}
+                                   for n, row in enumerate(links, 1)]})}
+    return render(request, 'index.html', ctx)
 
 
 @never_cache
@@ -205,12 +289,19 @@ def listing_page(request, listing_id):
         if listing.area:
             parts.append(f"{listing.area} m²")
         ctx['og_title'] = f"{listing.title} - Jizzax-Joy"
-        ctx['og_description'] = ' | '.join(p for p in parts if p)
+        # what a search result shows under the title: the key numbers, then the start of the description
+        text = ' '.join((listing.desc or '').split('\n\nManba:')[0].split())
+        ctx['og_description'] = (' | '.join(p for p in parts if p) + ('. ' + text if text else ''))[:300]
         # Also the page's canonical URL - always on the public domain, even
         # when the page was opened via the bare server IP.
         ctx['og_url'] = f"{settings.SITE_BASE_URL.rstrip('/')}/elon/{listing.id}"
-        if listing.images.exists():
+        photo_ids = list(listing.images.order_by('id').values_list('id', flat=True))
+        if photo_ids:
             ctx['og_image'] = request.build_absolute_uri(f'/og/listing/{listing.id}.jpg')
+        # the listing itself as plain HTML and as structured data, for crawlers that do not run the page's script
+        ctx['seo_listing'] = {'title': listing.title, 'desc': listing.desc, 'price': parts[0], 'district': listing.district,
+                              'photos': [f'/photo/{i}.jpg' for i in photo_ids[:3]]}
+        ctx['seo_json_ld'] = _listing_json_ld(listing, ctx['og_url'], photo_ids, settings.SITE_BASE_URL.rstrip('/'))
     except Listing.DoesNotExist:
         pass
     return render(request, 'index.html', ctx)
@@ -242,6 +333,47 @@ def listing_og_image(request, listing_id):
         return HttpResponse(status=404)
     response = HttpResponse(data, content_type=content_type)
     response['Cache-Control'] = 'public, max-age=3600'
+    return response
+
+
+THUMB_SIDE = 640
+
+
+def _data_uri_bytes(data_uri):
+    """(content_type, bytes) of a base64 data: URI, or (None, None)."""
+    import base64
+    if not data_uri.startswith('data:') or ',' not in data_uri:
+        return None, None
+    header, b64 = data_uri.split(',', 1)
+    try:
+        return header[5:].split(';')[0] or 'image/jpeg', base64.b64decode(b64)
+    except Exception:
+        return None, None
+
+
+def listing_photo(request, image_id, small=None):
+    """One listing photo as a real image file: /photo/<id>.jpg, or /photo/<id>-s.jpg for the small copy shown on
+    listing cards. A photo never changes once stored, so browsers are told to keep it for good - a returning
+    visitor downloads nothing twice. Photos not (yet) tied to a listing are not served."""
+    fields = ('id', 'thumb') if small else ('id', 'image')
+    photo = ListingImage.objects.filter(pk=image_id, listing__isnull=False).only(*fields).first()
+    if not photo:
+        return HttpResponse(status=404)
+    if small and not photo.thumb:
+        # first request for the small copy: make it from the full picture and keep it
+        try:
+            photo.thumb = _compress_to_data_url(
+                io.BytesIO(_data_uri_bytes(ListingImage.objects.values_list('image', flat=True).get(pk=image_id))[1]),
+                max_dim=THUMB_SIDE, quality=68)
+            ListingImage.objects.filter(pk=image_id).update(thumb=photo.thumb)
+        except Exception as exc:
+            print(f'[listing_photo] small copy of {image_id} failed: {exc}')
+            return listing_photo(request, image_id)
+    content_type, data = _data_uri_bytes(photo.thumb if small else photo.image)
+    if data is None:
+        return HttpResponse(status=404)
+    response = HttpResponse(data, content_type=content_type)
+    response['Cache-Control'] = 'public, max-age=31536000, immutable'
     return response
 
 
@@ -391,6 +523,18 @@ def sitemap_xml(request):
         '    <priority>1.0</priority>\n'
         '  </url>\n'
     ]
+    live = Listing.objects.filter(sold=False, is_wanted=False)
+    for slug, (deal, type_key, _heading, _what) in SEO_PAGES.items():
+        found = live.filter(deal=deal, **({'type_key': type_key} if type_key else {}))
+        newest = found.order_by('-created_at').values_list('created_at', flat=True).first()
+        if newest:          # an empty page is not worth a search engine's visit
+            urls.append(
+                '  <url>\n'
+                f'    <loc>{base}/jizzax/{slug}</loc>\n'
+                f'    <lastmod>{newest.date().isoformat()}</lastmod>\n'
+                '    <changefreq>daily</changefreq>\n'
+                '    <priority>0.9</priority>\n'
+                '  </url>\n')
     listings = Listing.objects.filter(sold=False).order_by('-created_at').values_list('id', 'created_at')
     for listing_id, created_at in listings:
         urls.append(
@@ -636,7 +780,10 @@ class ListingViewSet(viewsets.ModelViewSet):
                 importer.maybe_run_in_background()
             except Exception as exc:
                 print(f'[importer] failed: {exc}')
-        return super().get_queryset()
+        # Only the ids of the photos are needed (the answer carries their addresses, not the pictures), so the
+        # heavy base64 columns are never read from the database here.
+        return super().get_queryset().select_related('voice_note').prefetch_related(
+            Prefetch('images', queryset=ListingImage.objects.only('id', 'listing_id')))
 
     def get_permissions(self):
         if self.action == 'mark_sold':

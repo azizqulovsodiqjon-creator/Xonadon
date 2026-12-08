@@ -26,9 +26,22 @@ class VoiceNoteSerializer(serializers.ModelSerializer):
         fields = ['id', 'audio']
 
 
+def photo_urls(image_id):
+    """Where a listing photo is served from (views.listing_photo): the full picture and the small copy."""
+    return {'id': image_id, 'image': f'/photo/{image_id}.jpg', 'thumb': f'/photo/{image_id}-s.jpg'}
+
+
 class ListingSerializer(serializers.ModelSerializer):
-    images = ListingImageSerializer(many=True, read_only=True)
+    # Photos are stored in the database as base64 text. They used to travel inside this answer - several
+    # megabytes for a dozen listings - so only their addresses are given here and the browser fetches (and
+    # keeps) each picture by itself.
+    images = serializers.SerializerMethodField()
     voice_note = VoiceNoteSerializer(read_only=True)
+
+    def get_images(self, obj):
+        ready = getattr(obj, '_prefetched_objects_cache', {}).get('images')
+        ids = sorted(im.id for im in ready) if ready is not None else obj.images.order_by('id').values_list('id', flat=True)
+        return [photo_urls(i) for i in ids]
 
     TEXT_FIELDS = ('title', 'desc', 'price', 'district', 'floor', 'type', 'type_key',
                    'repair', 'condition', 'phone', 'owner_role')

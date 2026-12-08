@@ -240,7 +240,9 @@ class SeoTests(TestCase):
         body = self.client.get(f'/elon/{listing.id}', HTTP_HOST='46.101.249.199').content.decode()
         self.assertIn('<title>3 xonali kvartira - Jizzax-Joy</title>', body)
         self.assertIn(f'<link rel="canonical" href="https://jizzax-joy.uz/elon/{listing.id}">', body)
-        self.assertNotIn('application/ld+json', body)
+        # the "this is the Jizzax-Joy site" block belongs to the home page; a listing describes itself instead
+        self.assertNotIn('"@type": "WebSite"', body)
+        self.assertIn('"@type": "RealEstateListing"', body)
 
     def test_homepage_names_the_site(self):
         body = self.client.get('/').content.decode()

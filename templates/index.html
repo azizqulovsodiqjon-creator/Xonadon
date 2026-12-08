@@ -20,6 +20,7 @@
 {% if not og_title %}<script type="application/ld+json">
 {"@context": "https://schema.org", "@type": "WebSite", "name": "Jizzax-Joy", "alternateName": ["Jizzax Joy", "JizzaxJoy"], "url": "{{ site_base_url }}/"}
 </script>{% endif %}
+{% if seo_json_ld %}<script type="application/ld+json">{{ seo_json_ld }}</script>{% endif %}
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
@@ -36,7 +37,8 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="stylesheet" href="{% static 'style.css' %}">
 </head>
-<body>
+{# data-seo-*: a /jizzax/<slug> page opens with that filter already on (applyFilterParamsFromUrl in 01-database.js) #}
+<body{% if seo_deal %} data-seo-deal="{{ seo_deal }}"{% endif %}{% if seo_type %} data-seo-type="{{ seo_type }}"{% endif %}>
 
 <!-- ============ PAGE 1: HOME ============ -->
 <div class="page show" id="pageHome">
@@ -134,7 +136,20 @@
     <div class="vip-scroll" id="vipScroll"></div>
   </section>
 
-  <div class="results-bar"><h2 class="results-title">Barcha e'lonlar</h2><div class="results-count"><b id="regularCount">…</b> ta e'lon</div></div>
+  {# What a crawler that does not run the page's script reads: the listing itself, or plain links to the listings. #}
+  <noscript>
+    {% if seo_listing %}<article style="padding:16px;">
+      <h1>{{ seo_listing.title }}</h1>
+      <p><b>{{ seo_listing.price }}</b> · {{ seo_listing.district }}</p>
+      <p>{{ seo_listing.desc|linebreaksbr }}</p>
+      {% for photo in seo_listing.photos %}<img src="{{ photo }}" alt="{{ seo_listing.title }}" width="320">{% endfor %}
+      <p><a href="/">Barcha e'lonlar</a></p>
+    </article>{% endif %}
+    {% if seo_links %}<ul style="padding:16px 32px;">
+      {% for item in seo_links %}<li><a href="/elon/{{ item.id }}">{{ item.title }}</a> — {{ item.price }}, {{ item.district }}</li>{% endfor %}
+    </ul>{% endif %}
+  </noscript>
+  <div class="results-bar">{% if seo_h1 %}<h1 class="results-title">{{ seo_h1 }}</h1>{% else %}<h2 class="results-title">Barcha e'lonlar</h2>{% endif %}<div class="results-count"><b id="regularCount">…</b> ta e'lon</div></div>
   {# Grey placeholder cards, shown until the listings arrive (see renderPublic in static/js/04-home.js). #}
   <section class="grid view-grid" id="regularGrid">{% for n in "12345678" %}<div class="listing skel" aria-hidden="true"><div class="thumb"></div><div class="body"><div class="skel-line w40"></div><div class="skel-line w90"></div><div class="skel-line w60"></div></div></div>{% endfor %}</section>
 
@@ -152,6 +167,16 @@
         <a href="/oferta/">Ommaviy oferta</a>
         <a href="/maxfiylik/">Maxfiylik siyosati</a>
         <a href="/tolov/">To'lov tartibi</a>
+      </div>
+      <div class="footer-col">
+        <h4>E'lonlar</h4>
+        <a href="/jizzax/kvartira-ijara">Kvartira ijaraga</a>
+        <a href="/jizzax/kvartira-sotiladi">Kvartira sotiladi</a>
+        <a href="/jizzax/hovli-sotiladi">Hovli sotiladi</a>
+        <a href="/jizzax/hovli-ijara">Hovli ijaraga</a>
+        <a href="/jizzax/yer-sotiladi">Yer sotiladi</a>
+        <a href="/jizzax/tijorat-ijara">Do'kon va ofis ijaraga</a>
+        <a href="/jizzax/kunlik-ijara">Kunlik ijara</a>
       </div>
       <div class="footer-col footer-follow">
         <h4>Ijtimoiy tarmoqlar</h4>
