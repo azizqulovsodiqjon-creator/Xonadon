@@ -1171,7 +1171,27 @@ body.dark .lang-menu{background:var(--surf);}
 
 /* --- the card --- */
 #pageHome .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;}
-#pageHome .vip-grid{padding:0;}
+/* VIP listings: one row that slides sideways, four cards on show (the same card as below) */
+.vip-row{position:relative;}
+#pageHome .vip-grid{--vip-n:4;display:flex;gap:16px;padding:4px 0 10px;margin-top:-4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;}
+#pageHome .vip-grid::-webkit-scrollbar{display:none;}
+#pageHome .vip-grid .listing{flex:0 0 calc((100% - (var(--vip-n) - 1) * 16px) / var(--vip-n));min-width:0;scroll-snap-align:start;}
+@media (min-width:1700px){#pageHome .vip-grid{--vip-n:5;}}
+@media (max-width:1180px){#pageHome .vip-grid{--vip-n:3;}}
+.vip-arrow{position:absolute;top:36%;z-index:3;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;transform:translateY(-50%);box-shadow:0 8px 22px -8px rgba(var(--shadow-rgb),0.45);}
+.vip-arrow svg{width:18px;height:18px;}
+.vip-arrow:hover{border-color:var(--accent);color:var(--accent);}
+.vip-arrow.prev{left:-20px;}
+.vip-arrow.next{right:-20px;}
+.vip-dots{display:flex;justify-content:center;gap:6px;min-height:4px;}
+.vip-dots span{width:18px;height:4px;border-radius:99px;background:var(--line);transition:width .2s ease,background .2s ease;}
+.vip-dots span.on{width:36px;background:var(--ink);}
+@media (max-width:820px){
+  /* phones swipe: no arrows, and the third card peeks in to show there is more */
+  .vip-arrow{display:none;}
+  #pageHome .vip-grid{gap:10px;}
+  #pageHome .vip-grid .listing{flex-basis:calc((100% - 10px) / 2.15);}
+}
 #pageHome #regularGrid{padding:14px var(--gutter) 60px;}
 #pageHome .grid .empty-note{grid-column:1 / -1;}
 @media (min-width:1700px){#pageHome .grid{grid-template-columns:repeat(5,minmax(0,1fr));}}

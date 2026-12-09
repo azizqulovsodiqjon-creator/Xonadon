@@ -52,6 +52,33 @@
     if(total && listingsLoaded) total.textContent = listings.filter(function(l){ return !l.sold; }).length;
   }
 
+  /* The VIP listings sit in one row that slides sideways. The arrows show only where there is
+     more to see on that side, and the marks under the row say which screenful is on show. */
+  function syncVipRow(){
+    var row = document.getElementById('vipScroll');
+    var prev = document.getElementById('vipPrev'), next = document.getElementById('vipNext'), dots = document.getElementById('vipDots');
+    if(!row || !prev || !next || !dots) return;
+    var width = row.clientWidth, most = row.scrollWidth - width;
+    prev.classList.toggle('hidden', row.scrollLeft < 4);
+    next.classList.toggle('hidden', row.scrollLeft > most - 4);
+    var pages = width ? Math.min(8, Math.ceil(row.scrollWidth / width - 0.05)) : 0;
+    if(pages < 2){ dots.innerHTML = ''; return; }
+    var at = most > 0 ? Math.round(row.scrollLeft / most * (pages - 1)) : 0;
+    if(dots.children.length !== pages) dots.innerHTML = new Array(pages + 1).join('<span></span>');
+    for(var i = 0; i < pages; i++) dots.children[i].classList.toggle('on', i === at);
+  }
+  var vipRowBound = false;
+  function bindVipRow(){
+    var row = document.getElementById('vipScroll');
+    if(vipRowBound || !row) return;
+    vipRowBound = true;
+    function slide(dir){ row.scrollBy({left: dir * row.clientWidth, behavior: 'smooth'}); }
+    document.getElementById('vipPrev').addEventListener('click', function(){ slide(-1); });
+    document.getElementById('vipNext').addEventListener('click', function(){ slide(1); });
+    row.addEventListener('scroll', syncVipRow, {passive: true});
+    window.addEventListener('resize', syncVipRow);
+  }
+
   function renderPublic(){
     var vipWrap = document.getElementById('vipScroll');
     var regWrap = document.getElementById('regularGrid');
@@ -77,6 +104,9 @@
     if(vipSection) vipSection.classList.toggle('hidden', !vip.length);
     var vipCount = document.getElementById('vipCount');
     if(vipCount) vipCount.textContent = vip.length;
+    vipWrap.scrollLeft = 0;
+    bindVipRow();
+    syncVipRow();
 
     if(!regular.length){
       regWrap.innerHTML = '<div class="empty-note">Bu tanlov bo\'yicha e\'lon yo\'q. Boshqa tuman, tur yoki narxni tanlab ko\'ring.</div>';
