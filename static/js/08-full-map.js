@@ -124,8 +124,8 @@
       showOnlyMarkers(nearIds);
 
       if(nearCircle){ try{ mapObj.removeLayer(nearCircle); }catch(e){} }
-      nearCircle = L.circle(here, {radius: NEAR_RADIUS_KM * 1000, color: '#33456B', weight: 2,
-                                   fillColor: '#33456B', fillOpacity: 0.06, interactive: false}).addTo(mapObj);
+      nearCircle = L.circle(here, {radius: NEAR_RADIUS_KM * 1000, color: '#0B3D91', weight: 2,
+                                   fillColor: '#0B3D91', fillOpacity: 0.06, interactive: false}).addTo(mapObj);
       mapObj.invalidateSize();  // stale size -> fitBounds zooms all the way in
       var size = mapObj.getSize();
       if(size.x && size.y) mapObj.fitBounds(nearCircle.getBounds(), {padding: [20, 20], maxZoom: 15});

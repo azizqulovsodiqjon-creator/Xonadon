@@ -26,12 +26,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#33456B">
+<meta name="theme-color" content="#0B3D91">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jizzax-Joy">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -42,6 +42,25 @@
 
 <!-- ============ PAGE 1: HOME ============ -->
 <div class="page show" id="pageHome">
+  {# Left menu: wide screens only (phones use the bottom bar). Its background runs the whole height of the page. #}
+  <aside class="side-nav" aria-label="Bo'limlar">
+    <div class="side-in">
+      <div class="logo" id="sideLogo"><span class="logo-mark"><svg viewBox="0 0 32 32" fill="#fff"><rect x="6" y="12" width="4" height="14" rx="0.5"/><rect x="14" y="6" width="4" height="20" rx="0.5"/><rect x="22" y="13" width="4" height="13" rx="0.5"/><rect x="7" y="15" width="1.6" height="1.6" fill="var(--accent)"/><rect x="7" y="19" width="1.6" height="1.6" fill="var(--accent)"/><rect x="15" y="9" width="1.6" height="1.6" fill="var(--accent)"/><rect x="15" y="13" width="1.6" height="1.6" fill="var(--accent)"/><rect x="15" y="17" width="1.6" height="1.6" fill="var(--accent)"/><rect x="23" y="16" width="1.6" height="1.6" fill="var(--accent)"/><rect x="23" y="20" width="1.6" height="1.6" fill="var(--accent)"/><path d="M3,25 L16,14 L29,25" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg></span> Jizzax-Joy</div>
+      <nav class="side-menu">
+        <button class="side-item active" id="sideHome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>E'lonlar</button>
+        <button class="side-item" id="mapBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 3 5v16l6-2 6 2 6-2V3l-6 2-6-2z"/><path d="M9 3v16M15 5v16"/></svg>Xaritada</button>
+        <button class="side-item" id="sideSaved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-10-9.3C.5 7.8 2.3 4.5 5.6 4c2-.3 3.9.6 5 2.2C11.7 4.6 13.6 3.7 15.6 4c3.3.5 5.1 3.8 3.6 7.2-2.5 4.7-10 9.3-10 9.3z"/></svg>Saqlanganlar</button>
+        <button class="side-item" id="sideMessages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.4 8.6 8.6 0 0 1-3.8-.9L3 20l1.1-3.5A8.3 8.3 0 0 1 3.5 12 8.4 8.4 0 0 1 12 3.6a8.4 8.4 0 0 1 9 7.9z"/></svg>Xabarlar</button>
+        <button class="side-item" id="sideProfile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>Profil</button>
+      </nav>
+      <div class="side-foot">
+        <div class="side-count"><b id="sideCount">…</b> ta faol e'lon</div>
+        <button class="side-post" id="sidePostBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>E'lon joylash</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="home-main">
   <div class="navy-block">
     <header class="nav">
       <div class="logo" id="logoHome"><span class="logo-mark"><svg viewBox="0 0 32 32" fill="#fff"><rect x="6" y="12" width="4" height="14" rx="0.5"/><rect x="14" y="6" width="4" height="20" rx="0.5"/><rect x="22" y="13" width="4" height="13" rx="0.5"/><rect x="7" y="15" width="1.6" height="1.6" fill="var(--accent)"/><rect x="7" y="19" width="1.6" height="1.6" fill="var(--accent)"/><rect x="15" y="9" width="1.6" height="1.6" fill="var(--accent)"/><rect x="15" y="13" width="1.6" height="1.6" fill="var(--accent)"/><rect x="15" y="17" width="1.6" height="1.6" fill="var(--accent)"/><rect x="23" y="16" width="1.6" height="1.6" fill="var(--accent)"/><rect x="23" y="20" width="1.6" height="1.6" fill="var(--accent)"/><path d="M3,25 L16,14 L29,25" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg></span> Jizzax-Joy</div>
@@ -65,6 +84,7 @@
         <input type="text" id="searchInput" placeholder="Qidirish... (nomi, hudud)">
       </div>
       <div class="navbar-right">
+        <button class="icon-btn" id="mapBtnM" title="Xaritada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 3 5v16l6-2 6 2 6-2V3l-6 2-6-2z"/><path d="M9 3v16M15 5v16"/></svg></button>
         <div class="lang-wrap" id="currencyWrap">
           <button class="icon-btn" id="currencyBtn" title="Valyuta">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M15.2 9.3c0-1.3-1.4-2.3-3.2-2.3s-3.2 1-3.2 2.3c0 3 6.4 1.4 6.4 4.4 0 1.3-1.4 2.3-3.2 2.3s-3.2-1-3.2-2.3"/></svg>
@@ -90,50 +110,24 @@
         <button class="pill-btn cta" id="postAdBtn">E'lon joylash<span class="cta-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
       </div>
     </header>
+  </div>
 
-    <div class="toolbar">
-      <div class="toolbar-left">
-        <div class="segment" id="segment">
-          <button class="active" data-deal="sotuv">Sotuv</button>
-          <button data-deal="ijara">Ijara</button>
-          <button data-deal="kunlik">Kunlik</button>
-        </div>
-        <div class="toolbar-divider"></div>
-        <div class="view-controls">
-          <button class="view-btn active" data-view="grid" title="Katakcha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
-          <button class="view-btn" data-view="list" title="Ro'yxat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-          <button class="view-btn" data-view="compact" title="Ixcham"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="6" rx="1"/><path d="M11 6h10"/><rect x="3" y="14" width="6" height="6" rx="1"/><path d="M11 16h10"/></svg></button>
-        </div>
-        <button class="map-btn" id="mapBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3 3 5v16l6-2 6 2 6-2V3l-6 2-6-2z"/><path d="M9 3v16M15 5v16"/></svg>Xaritada</button>
-      </div>
-      <button class="filters-btn" id="filtersBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrlar</button>
-    </div>
-
-    <div class="filter-pills" id="filterPillsRow">
-      <button class="pill" id="propertyTypePill">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 8h1M14 8h1M9 12h1M14 12h1M9 16h1M14 16h1"/></svg>
-        <span id="typeLabel">Barcha turlar</span>
-        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
-      <div class="type-dropdown" id="typeDropdown">
-        <button data-type="all" class="active">Barcha turlar</button>
-        <button data-type="kvartira">Kvartira</button>
-        <button data-type="hovli">Hovli/dacha</button>
-        <button data-type="tijorat">Tijorat binolari</button>
-        <button data-type="yer">Yer</button>
-      </div>
-      <button class="pill" data-toggle data-filter="owner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6 7-6s7 2.1 7 6"/></svg>Egasi</button>
-      <button class="pill" data-toggle data-filter="mortgage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>Ipotekaga mumkin</button>
-      <button class="pill" data-toggle data-filter="lastWeek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Oxirgi hafta</button>
-      <button class="pill" data-toggle data-filter="lastMonth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Oxirgi oy</button>
-    </div>
+  {# Property kinds. Each is a real link to its /jizzax/... page for search engines; a click only filters the list (04-home.js). #}
+  <div class="cat-tiles" id="catTiles">
+    <a class="cat-tile" href="/jizzax/kvartira-sotiladi" data-cat-type="kvartira"><span class="cat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h1.5M13.5 7H15M9 11h1.5M13.5 11H15M9 15h1.5M13.5 15H15M10.5 21v-3h3v3"/></svg></span><span class="cat-tx"><b class="cat-name">Kvartira</b><span class="cat-n"><b data-cat-count="kvartira">…</b> ta e'lon</span></span></a>
+    <a class="cat-tile" href="/jizzax/hovli-sotiladi" data-cat-type="hovli"><span class="cat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/></svg></span><span class="cat-tx"><b class="cat-name">Hovli va dacha</b><span class="cat-n"><b data-cat-count="hovli">…</b> ta e'lon</span></span></a>
+    <a class="cat-tile" href="/jizzax/yer-sotiladi" data-cat-type="yer"><span class="cat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 20l4.5-9 3.5 5 2.5-3.5L20 20"/><circle cx="16.5" cy="6" r="2"/></svg></span><span class="cat-tx"><b class="cat-name">Yer</b><span class="cat-n"><b data-cat-count="yer">…</b> ta e'lon</span></span></a>
+    <a class="cat-tile" href="/jizzax/tijorat-ijara" data-cat-type="tijorat"><span class="cat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 12v8h13v-8M10 20v-4.5h4V20"/></svg></span><span class="cat-tx"><b class="cat-name">Tijorat</b><span class="cat-n"><b data-cat-count="tijorat">…</b> ta e'lon</span></span></a>
+    <a class="cat-tile" href="/jizzax/kunlik-ijara" data-cat-deal="kunlik"><span class="cat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 14.5l2.3 2.3 4.7-4.6"/></svg></span><span class="cat-tx"><b class="cat-name">Kunlik ijara</b><span class="cat-n"><b data-cat-count="kunlik">…</b> ta e'lon</span></span></a>
   </div>
 
   <section class="vip-section hidden">
     <div class="vip-head">
-      <div><h2>VIP e'lonlar</h2></div>
+      <h2>VIP e'lonlar</h2>
+      <div class="results-count"><b id="vipCount">0</b> ta e'lon</div>
+      <button class="filters-btn" id="filtersBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrlar</button>
     </div>
-    <div class="vip-scroll" id="vipScroll"></div>
+    <div class="grid view-grid vip-grid" id="vipScroll"></div>
   </section>
 
   {# What a crawler that does not run the page's script reads: the listing itself, or plain links to the listings. #}
@@ -148,8 +142,9 @@
     {% if seo_links %}<ul style="padding:16px 32px;">
       {% for item in seo_links %}<li><a href="/elon/{{ item.id }}">{{ item.title }}</a> — {{ item.price }}, {{ item.district }}</li>{% endfor %}
     </ul>{% endif %}
+    <p style="padding:0 16px;"><a href="/jizzax/kvartira-ijara">Kvartira ijaraga</a> · <a href="/jizzax/kvartira-sotiladi">Kvartira sotiladi</a> · <a href="/jizzax/hovli-sotiladi">Hovli sotiladi</a> · <a href="/jizzax/hovli-ijara">Hovli ijaraga</a> · <a href="/jizzax/yer-sotiladi">Yer sotiladi</a> · <a href="/jizzax/tijorat-ijara">Do'kon va ofis ijaraga</a> · <a href="/jizzax/tijorat-sotiladi">Tijorat binosi sotiladi</a> · <a href="/jizzax/kunlik-ijara">Kunlik ijara</a></p>
   </noscript>
-  <div class="results-bar">{% if seo_h1 %}<h1 class="results-title">{{ seo_h1 }}</h1>{% else %}<h2 class="results-title">Barcha e'lonlar</h2>{% endif %}<div class="results-count"><b id="regularCount">…</b> ta e'lon</div></div>
+  <div class="results-bar">{% if seo_h1 %}<h1 class="results-title">{{ seo_h1 }}</h1>{% else %}<h2 class="results-title">Barcha e'lonlar</h2>{% endif %}<div class="results-count"><b id="regularCount">…</b> ta e'lon</div><div class="type-chips" id="typeDropdown"><button data-type="all" class="active">Barcha turlar</button><button data-type="kvartira">Kvartira</button><button data-type="hovli">Hovli/dacha</button><button data-type="tijorat">Tijorat binolari</button><button data-type="yer">Yer</button></div><button class="filters-btn filters-btn-alt" id="filtersBtnAlt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtrlar</button></div>
   {# Grey placeholder cards, shown until the listings arrive (see renderPublic in static/js/04-home.js). #}
   <section class="grid view-grid" id="regularGrid">{% for n in "12345678" %}<div class="listing skel" aria-hidden="true"><div class="thumb"></div><div class="body"><div class="skel-line w40"></div><div class="skel-line w90"></div><div class="skel-line w60"></div></div></div>{% endfor %}</section>
 
@@ -168,16 +163,6 @@
         <a href="/maxfiylik/">Maxfiylik siyosati</a>
         <a href="/tolov/">To'lov tartibi</a>
       </div>
-      <div class="footer-col">
-        <h4>E'lonlar</h4>
-        <a href="/jizzax/kvartira-ijara">Kvartira ijaraga</a>
-        <a href="/jizzax/kvartira-sotiladi">Kvartira sotiladi</a>
-        <a href="/jizzax/hovli-sotiladi">Hovli sotiladi</a>
-        <a href="/jizzax/hovli-ijara">Hovli ijaraga</a>
-        <a href="/jizzax/yer-sotiladi">Yer sotiladi</a>
-        <a href="/jizzax/tijorat-ijara">Do'kon va ofis ijaraga</a>
-        <a href="/jizzax/kunlik-ijara">Kunlik ijara</a>
-      </div>
       <div class="footer-col footer-follow">
         <h4>Ijtimoiy tarmoqlar</h4>
         <div class="footer-social">
@@ -193,6 +178,7 @@
       <div class="pay-chips" aria-label="Qabul qilinadigan kartalar"><span>VISA</span><span>Mastercard</span><span>HUMO</span><span>UZCARD</span></div>
     </div>
   </footer>
+  </div>
 </div>
 
 <!-- ============ INFO PAGES ============ -->
@@ -572,6 +558,27 @@
 <div class="side-panel" id="filtersPanel">
   <div class="side-panel-head"><h3>Filtrlar</h3><button class="close-x" data-close aria-label="Yopish"><span data-ico="x" data-ico-size="16"></span></button></div>
   <div class="side-panel-body">
+    <div class="field"><label>Bitim turi</label>
+      <div class="segment" id="segment">
+        <button class="active" data-deal="">Barchasi</button>
+        <button data-deal="sotuv">Sotuv</button>
+        <button data-deal="ijara">Ijara</button>
+        <button data-deal="kunlik">Kunlik</button>
+      </div>
+    </div>
+    <div class="field"><label>Qo'shimcha</label>
+      <div class="filter-pills in-panel" id="filterPillsRow">
+        <button class="pill hidden" id="propertyTypePill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 8h1M14 8h1M9 12h1M14 12h1M9 16h1M14 16h1"/></svg>
+          <span id="typeLabel">Barcha turlar</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <button class="pill" data-toggle data-filter="owner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6 7-6s7 2.1 7 6"/></svg>Egasi</button>
+        <button class="pill" data-toggle data-filter="mortgage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>Ipotekaga mumkin</button>
+        <button class="pill" data-toggle data-filter="lastWeek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Oxirgi hafta</button>
+        <button class="pill" data-toggle data-filter="lastMonth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Oxirgi oy</button>
+      </div>
+    </div>
     <div class="field"><label>Tuman</label>
       <select id="filterDistrict">
         <option value="">Barcha tumanlar</option>

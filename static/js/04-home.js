@@ -10,9 +10,52 @@
     return new Array(n + 1).join(one);
   }
 
+  var CARD_HEART_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20.5s-7.5-4.6-10-9.3C.5 7.8 2.3 4.5 5.6 4c2-.3 3.9.6 5 2.2C11.7 4.6 13.6 3.7 15.6 4c3.3.5 5.1 3.8 3.6 7.2-2.5 4.7-10 9.3-10 9.3z"/></svg>';
+  var CARD_PIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+
+  // One card for every listing, VIP or not: photo, then the price, the title and one line of facts.
+  function listingCard(l){
+    var facts = [];
+    if(l.rooms) facts.push('<span>' + l.rooms + ' xona</span>');
+    if(l.area) facts.push('<span>' + l.area + (/^\d+([.,]\d+)?$/.test(String(l.area)) ? ' m²' : '') + '</span>');
+    facts.push('<span>' + trValue(l.district) + '</span>');
+    var tier = l.vip ? '<div class="vip-badge">VIP</div>' : (l.top ? '<div class="top-badge">TOP</div>' : '');
+    var liked = myLikedIds.indexOf(l.id) !== -1;
+    return '<button class="listing" data-id="' + l.id + '">' +
+      '<div class="thumb"><img src="' + l.img + '" alt="" loading="lazy" decoding="async">' +
+        (l.sold ? '<div class="sold-sticker">SOTILDI</div>' : '') +
+        tier +
+        // Shown only while the "Egasi" filter is on, so buyers can see at a glance whose listing
+        // each card is - below the VIP/TOP badge when both apply, so they never overlap.
+        (filterState.owner ? '<div class="owner-badge" style="top:' + (tier ? '42px' : '10px') + ';">' + displayName(l.seller) + '</div>' : '') +
+        // a span, not a button: a button inside the card's own button would end the card early
+        '<span class="card-like' + (liked ? ' liked' : '') + '" role="button" title="Yoqdi" data-like="' + l.id + '">' + CARD_HEART_SVG + '</span>' +
+        '<div class="type-badge">' + trValue(l.type) + '</div>' +
+      '</div>' +
+      '<div class="body"><div class="price">' + formatPrice(l) + '</div>' +
+      '<div class="desc">' + lt(l,'title') + '</div>' +
+      '<div class="meta">' + CARD_PIN_SVG + '<span class="m-place">' + facts.join(' · ') + '</span></div></div>' +
+    '</button>';
+  }
+
+  // The five kinds under the search field: how many listings each has, and which one is switched on.
+  function syncCategoryTiles(){
+    document.querySelectorAll('#catTiles .cat-tile').forEach(function(tile){
+      var type = tile.getAttribute('data-cat-type'), deal = tile.getAttribute('data-cat-deal');
+      tile.classList.toggle('active', deal ? filterState.deal === deal : filterState.type === type);
+      var n = tile.querySelector('[data-cat-count]');
+      if(n && listingsLoaded){
+        n.textContent = listings.filter(function(l){ return deal ? l.deal === deal : l.typeKey === type; }).length;
+      }
+    });
+    var total = document.getElementById('sideCount');
+    if(total && listingsLoaded) total.textContent = listings.filter(function(l){ return !l.sold; }).length;
+  }
+
   function renderPublic(){
     var vipWrap = document.getElementById('vipScroll');
     var regWrap = document.getElementById('regularGrid');
+    syncCategoryTiles();
     if(!listingsLoaded){
       // The listings are still on their way (photos make the first answer heavy): keep the grey
       // placeholder cards the page came with, rather than saying there are no listings.
@@ -28,39 +71,17 @@
     // group is preserved since sort() is stable).
     regular.sort(function(a,b){ return (b.top?1:0) - (a.top?1:0); });
 
-    vipWrap.innerHTML = vip.length ? vip.map(function(l){
-      return '<button class="vip-card" data-id="' + l.id + '">' +
-        '<img src="' + l.img + '" alt="">' +
-        '<div class="grad"></div>' +
-        '<div class="vip-badge">VIP</div>' +
-        (filterState.owner ? '<div class="owner-badge" style="top:44px;">' + displayName(l.seller) + '</div>' : '') +
-        '<div class="vip-info"><div class="vip-price">' + formatPrice(l) + '</div>' +
-        '<div class="vip-place">' + lt(l,'title') + ' · ' + trValue(l.district) + '</div></div>' +
-      '</button>';
-    }).join('') : '';
+    vipWrap.innerHTML = vip.map(listingCard).join('');
     // no VIP listings right now -> no empty "VIP e'lonlar" block at all
     var vipSection = document.querySelector('.vip-section');
     if(vipSection) vipSection.classList.toggle('hidden', !vip.length);
+    var vipCount = document.getElementById('vipCount');
+    if(vipCount) vipCount.textContent = vip.length;
 
     if(!regular.length){
       regWrap.innerHTML = '<div class="empty-note">Bu tanlov bo\'yicha e\'lon yo\'q. Boshqa tuman, tur yoki narxni tanlab ko\'ring.</div>';
     } else {
-      regWrap.innerHTML = regular.map(function(l){
-        return '<button class="listing" data-id="' + l.id + '">' +
-          '<div class="thumb"><img src="' + l.img + '" alt="" loading="lazy" decoding="async">' +
-            (l.sold ? '<div class="sold-sticker">SOTILDI</div>' : '') +
-            (l.top ? '<div class="top-badge">TOP</div>' : '') +
-            // Shown only while the "Egasi" filter is on, so buyers can
-            // see at a glance whose listing each card is - stacked below
-            // the TOP badge when both apply, so they never overlap.
-            (filterState.owner ? '<div class="owner-badge" style="top:' + (l.top ? '44px' : '12px') + ';">' + displayName(l.seller) + '</div>' : '') +
-            '<div class="type-badge">' + trValue(l.type) + '</div>' +
-          '</div>' +
-          '<div class="body"><div class="price">' + formatPrice(l) + '</div>' +
-          '<div class="desc">' + lt(l,'title') + '</div>' +
-          '<div class="meta"><span class="m-place">' + trValue(l.district) + '</span><span class="m-date">' + listingAgeLabel(l) + '</span></div></div>' +
-        '</button>';
-      }).join('');
+      regWrap.innerHTML = regular.map(listingCard).join('');
     }
 
     document.getElementById('regularCount').textContent = regular.length;
@@ -69,7 +90,23 @@
     vipWrap.querySelectorAll('[data-id]').forEach(function(el){ cards.push(el); });
     regWrap.querySelectorAll('[data-id]').forEach(function(el){ cards.push(el); });
     cards.forEach(function(el){
-      el.addEventListener('click', function(){ openDetail(Number(this.getAttribute('data-id')), false); });
+      el.addEventListener('click', function(e){
+        var heart = e.target.closest ? e.target.closest('.card-like') : null;
+        if(heart){ likeFromCard(heart); return; }
+        openDetail(Number(this.getAttribute('data-id')), false);
+      });
     });
   }
 
+  // The heart on a card: the same "Yoqdi" as on the listing's own page (once per person, sign-in needed).
+  function likeFromCard(heart){
+    if(heart.classList.contains('liked')) return;
+    var id = Number(heart.getAttribute('data-like'));
+    requireAuth(function(){
+      heart.classList.add('liked');
+      likeListing(id, function(newCount){
+        var l = listings.filter(function(x){ return x.id === id; })[0];
+        if(l && newCount != null) l.likesCount = newCount;
+      });
+    });
+  }

@@ -5,6 +5,7 @@ import json
 from django.test import TestCase
 from PIL import Image
 
+from . import views
 from .models import Listing, ListingImage
 
 
@@ -93,6 +94,19 @@ class SearchPageTests(TestCase):
         for listing in (self.rent, self.sale):
             self.assertIn(f'<a href="/elon/{listing.id}">', html)
         self.assertIn('href="/jizzax/hovli-sotiladi"', html)
+
+    def test_every_category_page_is_linked_from_the_home_page(self):
+        # The footer no longer lists the categories: the five kinds under the search field link to
+        # theirs, and the plain list for crawlers carries all of them.
+        html = self.client.get('/').content.decode('utf-8')
+        for slug in views.SEO_PAGES:
+            self.assertIn(f'href="/jizzax/{slug}"', html, slug)
+        footer = html.split('<footer class="site-footer">')[1].split('</footer>')[0]
+        self.assertNotIn('/jizzax/', footer)
+        # the controls the scripts look up by id are each on the page exactly once
+        for element_id in ('segment', 'typeDropdown', 'filterPillsRow', 'filtersBtn', 'mapBtn', 'searchInput',
+                           'postAdBtn', 'vipScroll', 'regularGrid'):
+            self.assertEqual(html.count(f'id="{element_id}"'), 1, element_id)
 
     def test_listing_page_describes_the_listing_to_a_crawler(self):
         html = self.client.get(f'/elon/{self.rent.id}').content.decode('utf-8')
