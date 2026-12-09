@@ -56,6 +56,11 @@ CSRF_TRUSTED_ORIGINS = [
         'CSRF_TRUSTED_ORIGINS', 'https://xonadon.onrender.com'
     ).split(',') if origin.strip()
 ]
+# The site's own domain is trusted whatever the hosting's setting says, so
+# the domain keeps working when that setting still lists only the old address.
+for _origin in ('https://jizzax-joy.uz', 'https://www.jizzax-joy.uz', 'https://xonadon.onrender.com'):
+    if _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
 
 REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
@@ -146,14 +151,12 @@ TELEGRAM_GATEWAY_TOKEN = os.environ.get('TELEGRAM_GATEWAY_TOKEN', '')
 # without a code change. Created at console.cloud.google.com (OAuth
 # consent screen + OAuth 2.0 Client ID, type "Web application").
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
-# Public base URL Telegram needs to reach for the webhook. RENDER_EXTERNAL_URL
-# isn't reliably present, so fall back to the known production domain
-# (matches CSRF_TRUSTED_ORIGINS above) instead of silently doing nothing.
-SITE_BASE_URL = (
-    os.environ.get('RENDER_EXTERNAL_URL')
-    or os.environ.get('SITE_BASE_URL')
-    or 'https://xonadon.onrender.com'
-)
+# The site's public address: what search engines are told (canonical links,
+# sitemap), what shared links and previews use, and where Telegram sends its
+# webhook. It is the site's own domain. Render's RENDER_EXTERNAL_URL is not
+# used: it always names the *.onrender.com address, which still opens the
+# site but is no longer the address we want people and Google to keep.
+SITE_BASE_URL = os.environ.get('SITE_BASE_URL') or 'https://jizzax-joy.uz'
 
 
 # Application definition
