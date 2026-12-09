@@ -55,7 +55,7 @@
     filterState.lang = lang;
     syncFilterUrl();
     var dict = t[lang];
-    document.querySelectorAll('#segment button[data-deal]').forEach(function(b){ b.textContent = dict[b.getAttribute('data-deal')]; });
+    document.querySelectorAll('#segment button[data-deal]').forEach(function(b){ var d = b.getAttribute('data-deal'); if(d) b.textContent = dict[d]; });
     document.getElementById('searchInput').setAttribute('placeholder', dict.search);
     // Both buttons have a leading text node + a trailing arrow-icon
     // <span> (see .cta-arrow) - touch only the text node, or .textContent

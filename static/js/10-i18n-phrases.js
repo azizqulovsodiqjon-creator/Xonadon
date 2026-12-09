@@ -36,6 +36,15 @@
     "Oxirgi oy": {RU: "За месяц", EN: "Last month"},
     "Tanlangan e'lonlar": {RU: "Избранные объявления", EN: "Featured listings"},
     "VIP e'lonlar": {RU: "VIP объявления", EN: "VIP listings"},
+    "Barchasi": {RU: "Все", EN: "All"},
+    "Saqlanganlar": {RU: "Избранное", EN: "Saved"},
+    "Hovli va dacha": {RU: "Дом и дача", EN: "House and dacha"},
+    "Kunlik ijara": {RU: "Посуточно", EN: "Daily rent"},
+    "Tijorat": {RU: "Коммерция", EN: "Commercial"},
+    "ta faol e'lon": {RU: "активных объявл.", EN: "active listings"},
+    "Bitim turi": {RU: "Тип сделки", EN: "Deal type"},
+    "Qo'shimcha": {RU: "Дополнительно", EN: "More"},
+    "Bo'limlar": {RU: "Разделы", EN: "Sections"},
     "ta e'lon": {RU: "объявл.", EN: "listings"},
     "Hozircha VIP e'lon yo'q.": {RU: "Пока нет VIP объявлений.", EN: "No VIP listings yet."},
     "Hech qanday e'lon topilmadi. Filtrlarni o'zgartirib ko'ring.": {RU: "Объявления не найдены. Попробуйте изменить фильтры.", EN: "No listings found. Try changing the filters."},
@@ -425,6 +434,7 @@
 
   // Strings with a number (or other variable part) inside them.
   var PHRASE_PATTERNS = [
+    [/^(\d+) xona$/, {RU: "$1 комн.", EN: "$1 rooms"}],
     [/^(\d+) kun oldin$/, {RU: "$1 дн. назад", EN: "$1 days ago"}],
     [/^(·\s*)?(?:👁\s*)?(\d+) ko'rildi$/, {RU: "$1$2 просм.", EN: "$1$2 views"}],
     [/^(\d+) ko'rildi$/, {RU: "$1 просм.", EN: "$1 views"}],

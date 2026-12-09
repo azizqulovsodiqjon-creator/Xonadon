@@ -431,7 +431,7 @@ def web_manifest(request):
         'display': 'standalone',
         'orientation': 'portrait',
         'background_color': '#F3F4F6',
-        'theme_color': '#33456B',
+        'theme_color': '#0B3D91',
         'categories': ['lifestyle', 'shopping'],
         'icons': [
             {'src': '/favicon-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any'},
@@ -456,7 +456,7 @@ const OFFLINE_HTML = '<!doctype html><html lang="uz"><head><meta charset="utf-8"
   '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Jizzax-Joy</title>' +
   '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:sans-serif;' +
   'background:#F3F4F6;color:#1C2430;text-align:center;padding:24px}b{display:block;font-size:20px;margin-bottom:8px}' +
-  'button{margin-top:18px;border:0;border-radius:999px;padding:12px 22px;background:#33456B;color:#fff;font-size:15px}</style>' +
+  'button{margin-top:18px;border:0;border-radius:999px;padding:12px 22px;background:#0B3D91;color:#fff;font-size:15px}</style>' +
   '</head><body><div><b>Internet aloqasi yo‘q</b>Ulanishni tekshirib, qayta urinib ko‘ring.' +
   '<br><button onclick="location.reload()">Qayta urinish</button></div></body></html>';
 

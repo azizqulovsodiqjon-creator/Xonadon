@@ -107,7 +107,7 @@
       b.addEventListener('click', function(){
         document.querySelectorAll('#segment button').forEach(function(x){ x.classList.remove('active'); });
         this.classList.add('active');
-        filterState.deal = this.getAttribute('data-deal');
+        filterState.deal = this.getAttribute('data-deal') || null;
         renderPublic();
         syncFilterUrl();
       });
@@ -243,6 +243,13 @@
       document.getElementById('roomsInput').value='';
       document.getElementById('filterDistrict').value='';
       filterState.priceMin=null; filterState.priceMax=null; filterState.rooms=null; filterState.district=null;
+      filterState.deal = null;
+      document.querySelectorAll('#segment button').forEach(function(b){ b.classList.toggle('active', !b.getAttribute('data-deal')); });
+      document.querySelectorAll('#filterPillsRow .pill[data-toggle]').forEach(function(p){
+        p.classList.remove('selected'); filterState[p.getAttribute('data-filter')] = false;
+      });
+      var allKinds = document.querySelector('#typeDropdown button[data-type="all"]');
+      if(allKinds && filterState.type !== 'all') allKinds.click();
       renderPublic();
       if(fullMap) refreshMapMarkers();
       syncFilterUrl();
@@ -290,6 +297,37 @@
       requireAuth(function(){ showPage('pageMyProfile'); switchProfileSub('profil'); renderMyListings(); updateUrl('/profil'); });
     });
     document.getElementById('myProfileBackBtn').addEventListener('click', function(){ showPage('pageHome'); renderPublic(); updateUrl('/'); });
+
+    // ---- left menu (wide screens), the phone's map button, the second "Filtrlar" ----
+    // Each one presses the control that already does the job, so there is one handler per action.
+    function pressOn(id, targetId){
+      var el = document.getElementById(id);
+      if(el) el.addEventListener('click', function(){ document.getElementById(targetId).click(); });
+    }
+    ['sideLogo', 'sideHome'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.addEventListener('click', function(){ showPage('pageHome'); renderPublic(); updateUrl('/'); });
+    });
+    pressOn('sideSaved', 'myLikesBtn');
+    pressOn('sideMessages', 'mtabMessages');
+    pressOn('sideProfile', 'avatarBtn');
+    pressOn('sidePostBtn', 'postAdBtn');
+    pressOn('mapBtnM', 'mapBtn');
+    pressOn('filtersBtnAlt', 'filtersBtn');
+
+    // The five kinds under the search field: a click switches that kind on, a second click off.
+    document.querySelectorAll('#catTiles .cat-tile').forEach(function(tile){
+      tile.addEventListener('click', function(e){
+        e.preventDefault();   // the href is for search engines; here it only filters the list
+        var type = this.getAttribute('data-cat-type'), deal = this.getAttribute('data-cat-deal'), target;
+        if(deal){
+          target = document.querySelector('#segment button[data-deal="' + (filterState.deal === deal ? '' : deal) + '"]');
+        } else {
+          target = document.querySelector('#typeDropdown button[data-type="' + (filterState.type === type ? 'all' : type) + '"]');
+        }
+        if(target) target.click();
+      });
+    });
 
     // ---- mobil pastki panel (faqat telefon ekranida ko'rinadi) ----
     var mtabHomeBtn = document.getElementById('mtabHome');
