@@ -48,7 +48,10 @@
     selfie: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="10" r="3"/><path d="M7 18c.8-2.4 2.7-3.5 5-3.5s4.2 1.1 5 3.5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     locate: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
-    stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>'
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    chev: '<path d="m9 6 6 6-6 6"/>',
+    arrowup: '<path d="M12 19V5M5.5 11.500 12 5l6.500 6.500"/>'
   };
   function ico(name, size){
     var px = size || 16;

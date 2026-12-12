@@ -367,7 +367,7 @@
       });
     });
     function switchProfileSub(sub){
-      ['profil','balans','xabarlar','tasdiqlash'].forEach(function(s){ document.getElementById('sub-'+s).classList.toggle('hidden', s!==sub); });
+      ['profil','balans','xabarlar','tasdiqlash','oferta'].forEach(function(s){ document.getElementById('sub-'+s).classList.toggle('hidden', s!==sub); });
       if(sub === 'xabarlar'){ renderConversationsList(); }
       if(sub === 'tasdiqlash'){ renderVerifyBox(); }
     }
