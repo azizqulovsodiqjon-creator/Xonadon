@@ -117,11 +117,13 @@
     var fab = document.createElement('button');
     fab.type = 'button'; fab.id = 'aiChatFab'; fab.className = 'ai-fab';
     fab.setAttribute('aria-label', 'AI yordamchi');
-    fab.innerHTML = '✨ <span>AI yordamchi</span>';
+    var spark = '<svg class="ai-spark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3.500l1.900 5.100a2 2 0 0 0 1.200 1.200l5.100 1.900-5.100 1.900a2 2 0 0 0-1.200 1.200L11 19.900l-1.900-5.100a2 2 0 0 0-1.200-1.200L2.800 11.700l5.100-1.900a2 2 0 0 0 1.200-1.200z"/><path d="M19 2.500l.700 1.800 1.800.700-1.800.700-.700 1.800-.700-1.800-1.800-.700 1.800-.700z"/><path d="M19.500 16.500l.600 1.400 1.400.600-1.400.600-.600 1.400-.600-1.400-1.400-.600 1.400-.600z" opacity=".75"/></svg>';
+    fab.innerHTML = '<i class="ai-fab-ic">' + spark + '</i><span>AI yordamchi</span>';
     var panel = document.createElement('div');
     panel.id = 'aiChatPanel'; panel.className = 'ai-chat hidden';
     panel.innerHTML =
-      '<div class="ai-chat-head"><b>✨ AI yordamchi</b><button type="button" class="ai-chat-x" aria-label="Yopish">✕</button></div>' +
+      '<div class="ai-chat-head"><i class="ai-ava">' + spark + '</i><div class="ai-head-tx"><b>AI yordamchi</b><small>Mos uyni topishga yordam beraman</small></div>' +
+        '<button type="button" class="ai-chat-x" aria-label="Yopish">' + ico('x', 16) + '</button></div>' +
       '<div class="ai-chat-body" id="aiChatBody">' +
         '<div class="ai-msg bot">Salom! Qanday uy qidiryapsiz? Oddiy so\'z bilan yozing.</div>' +
         '<div class="ai-chips">' +
@@ -130,7 +132,7 @@
           '<button type="button" class="ai-chip">Ipotekaga mumkin bo\'lgan yangi bino</button>' +
         '</div>' +
       '</div>' +
-      '<form class="ai-chat-form" id="aiChatForm"><input type="text" id="aiChatInput" maxlength="500" placeholder="Masalan: 2 xonali, evroremont, Zomin" autocomplete="off"><button type="submit" class="qbtn">Yuborish</button></form>';
+      '<form class="ai-chat-form" id="aiChatForm"><input type="text" id="aiChatInput" maxlength="500" placeholder="Masalan: 2 xonali, evroremont, Zomin" autocomplete="off"><button type="submit" class="ai-send" aria-label="Yuborish">' + ico('arrowup', 18) + '</button></form>';
     document.body.appendChild(fab);
     document.body.appendChild(panel);
     fab.addEventListener('click', function(){ panel.classList.toggle('hidden'); if(!panel.classList.contains('hidden')) document.getElementById('aiChatInput').focus(); });
@@ -162,7 +164,7 @@
       aiChatHistory.push({role: 'assistant', text: res.data.reply});
       var cards = (res.data.listings || []).map(function(l){
         return '<button type="button" class="ai-card" data-id="' + l.id + '">' +
-          (l.image ? '<img src="' + escapeHtml(l.image) + '" alt="">' : '<span class="ai-card-noimg">🏠</span>') +
+          (l.image ? '<img src="' + escapeHtml(l.image) + '" alt="">' : '<span class="ai-card-noimg">' + ico('home', 18) + '</span>') +
           '<span class="ai-card-t"><b>' + escapeHtml(l.title) + '</b><small>' + escapeHtml(l.price) + ' ' + aiCur(l.currency) + ' · ' + escapeHtml(l.district || '') + '</small></span></button>';
       }).join('');
       var el = aiAddMsg('bot', escapeHtml(res.data.reply) + (cards ? '<div class="ai-cards">' + cards + '</div>' : ''));
