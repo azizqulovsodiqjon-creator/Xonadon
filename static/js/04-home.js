@@ -109,7 +109,7 @@
     syncVipRow();
 
     if(!regular.length){
-      regWrap.innerHTML = '<div class="empty-note">Bu tanlov bo\'yicha e\'lon yo\'q. Boshqa tuman, tur yoki narxni tanlab ko\'ring.</div>';
+      regWrap.innerHTML = '<div class="empty-note empty-big"><span class="empty-ic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/><path d="M8.5 11h5"/></svg></span>Bu tanlov bo\'yicha e\'lon yo\'q. Boshqa tuman, tur yoki narxni tanlab ko\'ring.</div>';
     } else {
       regWrap.innerHTML = regular.map(listingCard).join('');
     }
