@@ -3,9 +3,9 @@
 //
 // Which of the ten pictures is shown:
 //   ?ny=3 in the address  -> picture 3 (for looking at the variants; ?ny=0 switches it off)
-//   otherwise NY_THEME    -> 0 means "off" for every visitor
+//   otherwise NY_THEME    -> the picture every visitor sees; 0 means "off" (set it back to 0 after the holidays)
 (function(){
-  var NY_THEME = 0;
+  var NY_THEME = 1;
 
   var me = document.currentScript;
   var m = /[?&]ny=(\d+)/.exec(location.search);
@@ -131,6 +131,7 @@
   }
 
   // snow falls thicker and a little faster than confetti; n sets the number for a narrow place
+  var FLAKE = '<svg viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 5.4 9.8 3.2M12 5.4l2.2-2.2M12 18.6l-2.2 2.2M12 18.6l2.2 2.2M6.3 8.7l-3 .8M6.3 8.7l-.8-3M17.7 15.3l3-.8M17.7 15.3l.8 3M6.3 15.3l-3-.8M6.3 15.3l-.8 3M17.7 8.7l3 .8M17.7 8.7l.8-3"/></svg>';
   function flakes(kind, n){
     var count = n || (kind ? (small ? 16 : 30) : (small ? 28 : 56)), o = '<div class="ny-flakes">', i;
     var cols = kind === 'goldconf' ? ['#D4AF37', '#F2D680', '#B8891A', '#FFF1B8'] : ['#E24B4A', '#F2C14E', '#1D9E75', '#4F9DFF', '#E86FA6'];
@@ -140,7 +141,7 @@
         o += '<i class="c" style="' + st + 'width:' + (5 + Math.round(rnd() * 3)) + 'px;height:' + (9 + Math.round(rnd() * 5)) + 'px;background:' + cols[i % cols.length] + '"></i>';
       } else if(i % 3 === 0){
         var big = Math.round((small ? 12 : 15) + rnd() * 11);
-        o += '<i class="f" style="' + st + 'width:' + big + 'px;height:' + big + 'px;--o:' + r1(0.6 + rnd() * 0.35) + '"></i>';
+        o += '<i class="f" style="' + st + 'width:' + big + 'px;height:' + big + 'px;--o:' + r1(0.6 + rnd() * 0.35) + '">' + FLAKE + '</i>';
       } else {
         var dot = Math.round(3 + rnd() * 5);
         o += '<i style="' + st + 'width:' + dot + 'px;height:' + dot + 'px;--o:' + r1(0.45 + rnd() * 0.45) + '"></i>';

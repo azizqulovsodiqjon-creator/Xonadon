@@ -35,11 +35,17 @@ body[data-ny] #pageHome{background:transparent;}
 .ny-side-scene{position:absolute;left:0;bottom:96px;width:100%;height:auto;display:block;}
 @media (max-height:640px){.ny-side-scene{display:none;}}
 
+/* pages that are read keep their text clear: the corner scenes stay on the home page and,
+   on wide screens, on the narrow centred pages (help, contacts, the posting form) */
+body:has(#pageDetail.show) .ny-corner,body:has(#pageMyProfile.show) .ny-corner,body:has(#pageSellerProfile.show) .ny-corner,
+body:has(#pageAdmin.show) .ny-corner,body:has(#pageAdminStats.show) .ny-corner,body:has(#pageMapFull.show) .ny-corner{display:none;}
+@media (max-width:820px){body:not(:has(#pageHome.show)) .ny-corner{display:none;}}
+
 /* falling snow and confetti */
 .ny-flakes i{position:absolute;top:-8vh;display:block;background:var(--ny-flake);border-radius:50%;opacity:var(--o,.8);animation:nyFall var(--t,18s) linear var(--dl,0s) infinite;will-change:transform;}
-.ny-flakes i.f{border-radius:0;
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 5.4 9.8 3.2M12 5.4l2.2-2.2M12 18.6l-2.2 2.2M12 18.6l2.2 2.2M6.3 8.7l-3 .8M6.3 8.7l-.8-3M17.7 15.3l3-.8M17.7 15.3l.8 3M6.3 15.3l-3-.8M6.3 15.3l-.8 3M17.7 8.7l3 .8M17.7 8.7l.8-3'/%3E%3C/svg%3E") center/contain no-repeat;
-  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 5.4 9.8 3.2M12 5.4l2.2-2.2M12 18.6l-2.2 2.2M12 18.6l2.2 2.2M6.3 8.7l-3 .8M6.3 8.7l-.8-3M17.7 15.3l3-.8M17.7 15.3l.8 3M6.3 15.3l-3-.8M6.3 15.3l-.8 3M17.7 8.7l3 .8M17.7 8.7l.8-3'/%3E%3C/svg%3E") center/contain no-repeat;}
+/* a snowflake is a small drawing inside its own layer: it is painted once and then only moved */
+.ny-flakes i.f{background:none;border-radius:0;}
+.ny-flakes i.f svg{display:block;width:100%;height:100%;fill:none;stroke:var(--ny-flake);stroke-width:1.7;stroke-linecap:round;}
 .ny-flakes i.c{border-radius:2px;opacity:.9;}
 @keyframes nyFall{
   0%{transform:translate3d(0,0,0) rotate(0deg);}
