@@ -11,7 +11,7 @@
   var m = /[?&]ny=(\d+)/.exec(location.search);
   var n = m ? parseInt(m[1], 10) : NY_THEME;
   var THEMES = {
-    1: ['ice', 'flakes', 'stars', 'trees'],      // Qorli tun
+    1: ['icepro', 'flakes', 'stars', 'scene'],   // Qorli tun: navy and gold, the richest one
     2: ['ice', 'flakes'],                        // Muzli ko'k
     3: ['garland', 'flakes', 'trees'],           // Qizil bayram
     4: ['flakes', 'drift'],                      // Oq qish
@@ -22,7 +22,10 @@
     9: ['pattern', 'stars'],                     // Milliy naqsh
     10: ['garland', 'conf', 'gifts']             // Bayram sovg'alari
   };
-  var parts = THEMES[n];
+  // night: the theme opens in the site's night colours (the moon button still switches to day)
+  // side: the left menu of wide screens gets the tree scene in its empty part
+  var OPTIONS = { 1: { night: true, side: true } };
+  var parts = THEMES[n], opt = OPTIONS[n] || {};
   if(!parts || !me) return;
 
   var small = window.innerWidth <= 820;
@@ -33,7 +36,7 @@
   // a strip that repeats sideways at its natural size, whatever the screen width
   function strip(cls, id, w, h, inner, scale){
     var s = scale || 1;
-    return '<svg class="' + cls + '" width="100%" height="' + Math.round(h * s) + '" aria-hidden="true"><defs><pattern id="' + id + '" width="' + w + '" height="' + h +
+    return '<svg class="' + cls + '" width="100%" height="' + Math.round(h * s) + '" aria-hidden="true"><defs><pattern id="' + id + '" width="' + w + '" height="' + (h + 12) +
       '" patternUnits="userSpaceOnUse"' + (s !== 1 ? ' patternTransform="scale(' + s + ')"' : '') + '>' + inner + '</pattern></defs><rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>';
   }
 
@@ -146,19 +149,157 @@
   }
 
   function stars(){
-    var count = small ? 12 : 22, o = '<div class="ny-stars">', i;
+    var count = small ? 8 : 20, o = '<div class="ny-stars">', i;
     for(i = 0; i < count; i++)
-      o += '<i style="left:' + r1(rnd() * 98) + '%;top:' + r1(rnd() * rnd() * 96) + '%;--s:' + Math.round(9 + rnd() * 13) + 'px;--t:' + r1(2.2 + rnd() * 3) + 's;--dl:-' + r1(rnd() * 4) + 's"></i>';
+      o += '<i style="left:' + r1(rnd() * 98) + '%;top:' + r1(rnd() * rnd() * 96) + '%;--s:' + Math.round(8 + rnd() * 9) + 'px;--t:' + r1(2.2 + rnd() * 3) + 's;--dl:-' + r1(rnd() * 4) + 's"></i>';
     return o + '</div>';
   }
 
+  /* ---- the rich pieces of theme 1: shaded icicles, a lit tree, a lantern, gifts ---- */
+
+  // gradients and glows shared by one drawing; P keeps the ids of two drawings apart
+  function defs(P){
+    return '<defs>' +
+      '<linearGradient id="' + P + 'ta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FA06A"/><stop offset="1" stop-color="#12482E"/></linearGradient>' +
+      '<linearGradient id="' + P + 'tb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F8857"/><stop offset="1" stop-color="#0C3521"/></linearGradient>' +
+      '<linearGradient id="' + P + 'sn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CFE0EE"/></linearGradient>' +
+      '<radialGradient id="' + P + 'or" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FF9A8F"/><stop offset=".45" stop-color="#D32F2F"/><stop offset="1" stop-color="#7A1212"/></radialGradient>' +
+      '<radialGradient id="' + P + 'og" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF6CF"/><stop offset=".45" stop-color="#E3B93C"/><stop offset="1" stop-color="#8A6410"/></radialGradient>' +
+      '<linearGradient id="' + P + 'gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8C6B12"/><stop offset=".38" stop-color="#F7DE85"/><stop offset=".7" stop-color="#D4AF37"/><stop offset="1" stop-color="#7A5A0E"/></linearGradient>' +
+      '<radialGradient id="' + P + 'gs" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#FFF6D2"/><stop offset=".5" stop-color="#F6B545"/><stop offset="1" stop-color="#A45A0E"/></radialGradient>' +
+      '<radialGradient id="' + P + 'ha"><stop offset="0" stop-color="#FFC154" stop-opacity=".6"/><stop offset="1" stop-color="#FFC154" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="' + P + 'gr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5E0E18"/><stop offset="1" stop-color="#A31F2C"/></linearGradient>' +
+      '<linearGradient id="' + P + 'gg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0B3F2B"/><stop offset="1" stop-color="#1A6E4D"/></linearGradient>' +
+      '<filter id="' + P + 'bl" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="1.7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      '</defs>';
+  }
+
+  function icePro(scale, id){
+    var W = 300, top = 12, x = W, i = 0, p = 'M0 0H' + W + 'V' + top, hi = '';
+    var ws = [16,10,22,12,8,18,14,24,9,15,20,11,17,10,22,13,7,16,12,24];
+    var hs = [34,16,52,24,12,40,22,58,14,30,46,18,36,15,54,26,11,38,20,50];
+    while(x > 0.5){
+      var w = ws[i % 20], h = hs[i % 20];
+      p += 'C' + r1(x - w * 0.1) + ' ' + r1(top + h * 0.5) + ' ' + r1(x - w * 0.42) + ' ' + r1(top + h * 0.8) + ' ' + r1(x - w / 2) + ' ' + (top + h) +
+        'C' + r1(x - w * 0.58) + ' ' + r1(top + h * 0.8) + ' ' + r1(x - w * 0.9) + ' ' + r1(top + h * 0.5) + ' ' + (x - w) + ' ' + top;
+      if(w > 11) hi += 'M' + r1(x - w * 0.66) + ' ' + (top + 3) + 'L' + r1(x - w * 0.55) + ' ' + r1(top + h * 0.55);
+      x -= w; i++;
+    }
+    var inner = '<linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6FBFF"/><stop offset=".4" stop-color="#A5CFF1"/><stop offset=".8" stop-color="#7FB5E4"/><stop offset="1" stop-color="#E8F5FF"/></linearGradient>';
+    var body = '<path d="' + p + 'Z" fill="url(#' + id + 'g)" fill-opacity=".92" stroke="#FFFFFF" stroke-opacity=".55" stroke-width=".7"/>' +
+      '<path d="' + hi + '" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width="1.5" stroke-linecap="round"/>' +
+      '<path d="M0 0H300V11Q286 18 270 12T240 12T208 13T178 11T150 13T120 12T90 13T60 11T30 13T0 11Z" fill="#D5E6F4"/>' +
+      '<path d="M0 0H300V8Q286 15 270 9T240 9T208 10T178 8T150 10T120 9T90 10T60 8T30 10T0 8Z" fill="#FFFFFF"/>';
+    return '<svg class="ny-top" width="100%" height="' + Math.round(72 * scale) + '" aria-hidden="true"><defs>' + inner + '<pattern id="' + id + '" width="300" height="90" patternUnits="userSpaceOnUse" patternTransform="scale(' + scale + ')">' +
+      body + '</pattern></defs><rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>';
+  }
+
+  // A fir drawn branch by branch: every bough is a line of short needle strokes in four greens,
+  // with snow lying on the upper side, small warm lights and glass balls. s is its size (1 = about 210px tall).
+  function treePro(P, cx, by, s){
+    var H = 214 * s, W = 96 * s, top = by - H, levels = 17, i, j, k, side;
+    var nd = ['', '', '', ''], snow = '', tips = [], o = '';
+    function half(t){ return W * (0.05 + 0.95 * Math.pow(t, 0.9)); }
+    // dark body under the needles, so no background shows through
+    var right = '', left = '';
+    for(i = 1; i <= levels; i++){
+      var t0 = i / levels, y0 = top + H * 0.95 * t0, h0 = half(t0);
+      right += 'L' + r1(cx + h0 * 0.9) + ' ' + r1(y0 + h0 * 0.14) + 'L' + r1(cx + h0 * 0.55) + ' ' + r1(y0 + h0 * 0.03);
+      left = 'L' + r1(cx - h0 * 0.55) + ' ' + r1(y0 + h0 * 0.03) + 'L' + r1(cx - h0 * 0.9) + ' ' + r1(y0 + h0 * 0.14) + left;
+    }
+    o += '<rect x="' + r1(cx - 5 * s) + '" y="' + r1(by - 16 * s) + '" width="' + r1(10 * s) + '" height="' + r1(18 * s) + '" fill="#3B2616"/>';
+    o += '<path d="M' + cx + ' ' + r1(top + 4 * s) + right + 'L' + cx + ' ' + r1(by - 6 * s) + left + 'Z" fill="#082617"/>';
+    for(i = 1; i <= levels; i++){
+      var t = i / levels, y = top + H * 0.95 * t, hw = half(t), boughs = 2 + Math.round(t * 5);
+      for(side = -1; side <= 1; side += 2){
+        for(j = 0; j < boughs; j++){
+          var reach = hw * (0.3 + 0.7 * (j + rnd()) / boughs), sx = cx + side * reach * 0.12, sy = y - hw * 0.12;
+          var ex = cx + side * reach, ey = y + reach * 0.17 + rnd() * 3 * s, steps = Math.max(3, Math.round(reach / (5.5 * s)));
+          for(k = 0; k <= steps; k++){
+            var f = k / steps, px = sx + (ex - sx) * f, py = sy + (ey - sy) * f - Math.sin(f * 3.14) * 2.4 * s;
+            var len = (5 + rnd() * 5.5) * s, a = 0.5 + rnd() * 0.6, pick = rnd();
+            nd[pick < 0.34 ? 0 : pick < 0.72 ? 1 : 2] += 'M' + r1(px) + ' ' + r1(py) + 'l' + r1(side * Math.cos(a) * len) + ' ' + r1(Math.sin(a) * len);
+            var a2 = 0.1 + rnd() * 0.5, len2 = len * 0.72;
+            nd[rnd() < 0.5 ? 2 : 3] += 'M' + r1(px) + ' ' + r1(py) + 'l' + r1(side * Math.cos(a2) * len2) + ' ' + r1(-Math.sin(a2) * len2);
+          }
+          if(rnd() < 0.46) snow += 'M' + r1(sx + (ex - sx) * 0.46) + ' ' + r1(sy + (ey - sy) * 0.38 - 3.4 * s) + 'Q' + r1(sx + (ex - sx) * 0.72) + ' ' + r1(sy + (ey - sy) * 0.6 - 5 * s) + ' ' + r1(ex) + ' ' + r1(ey - 2.2 * s);
+          if(j === boughs - 1 && i > 3) tips.push([ex - side * 5 * s, ey + 7 * s]);
+        }
+      }
+    }
+    var cols = ['#0D3B25', '#15583A', '#237A51', '#4E9E74'], sw = r1(1.75 * s);
+    for(i = 0; i < 3; i++) o += '<path d="' + nd[i] + '" fill="none" stroke="' + cols[i] + '" stroke-width="' + sw + '" stroke-linecap="round"/>';
+    o += '<path d="' + snow + '" fill="none" stroke="#B9CFE0" stroke-width="' + r1(3.7 * s) + '" stroke-linecap="round" transform="translate(0,' + r1(1.3 * s) + ')"/>' +
+      '<path d="' + snow + '" fill="none" stroke="#FFFFFF" stroke-width="' + r1(2.9 * s) + '" stroke-linecap="round"/>' +
+      '<path d="' + nd[3] + '" fill="none" stroke="' + cols[3] + '" stroke-width="' + r1(1.3 * s) + '" stroke-linecap="round"/>';
+    // small warm lights
+    var lights = '<g filter="url(#' + P + 'bl)">';
+    for(i = 0; i < 24; i++){
+      var lt = 0.12 + 0.84 * rnd();
+      lights += '<circle cx="' + r1(cx + (rnd() * 2 - 1) * half(lt) * 0.78) + '" cy="' + r1(top + H * 0.95 * lt + half(lt) * 0.06) + '" r="' + r1(1.7 * s) + '" fill="#FFE7A3"/>';
+    }
+    o += lights + '</g>';
+    // glass balls hang from the ends of some boughs
+    for(i = 0; i < tips.length; i += 3){
+      var b = tips[i], rr = (3.9 + rnd() * 1.4) * s;
+      o += '<circle cx="' + r1(b[0]) + '" cy="' + r1(b[1]) + '" r="' + r1(rr) + '" fill="url(#' + P + (i % 2 ? 'or' : 'og') + ')"/><circle cx="' + r1(b[0] - rr * 0.34) + '" cy="' + r1(b[1] - rr * 0.36) + '" r="' + r1(rr * 0.24) + '" fill="#FFFFFF" fill-opacity=".8"/>';
+    }
+    o += '<circle cx="' + cx + '" cy="' + r1(top + 2 * s) + '" r="' + r1(17 * s) + '" fill="url(#' + P + 'ha)"/>' +
+      '<path fill="url(#' + P + 'og)" transform="translate(' + cx + ',' + r1(top + 2 * s) + ') scale(' + r1(0.95 * s) + ')" d="M0-14 3.2-4.4 13.3-4.3 5.2 1.7 8.2 11.3 0 5.5-8.2 11.3-5.2 1.7-13.3-4.3-3.2-4.4Z"/>';
+    return o;
+  }
+  function giftPro(P, x, y, w, h, c){
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="2" fill="url(#' + P + c + ')"/><rect x="' + (x - 3) + '" y="' + (y - 7) + '" width="' + (w + 6) + '" height="9" rx="2" fill="url(#' + P + c + ')"/>' +
+      '<rect x="' + r1(x + w / 2 - 3) + '" y="' + (y - 7) + '" width="6" height="' + (h + 7) + '" fill="url(#' + P + 'gl)"/><rect x="' + x + '" y="' + r1(y + h * 0.42) + '" width="' + w + '" height="5" fill="url(#' + P + 'gl)" fill-opacity=".85"/>' +
+      '<ellipse cx="' + r1(x + w / 2 - 6) + '" cy="' + (y - 11) + '" rx="6.5" ry="4.5" fill="url(#' + P + 'og)"/><ellipse cx="' + r1(x + w / 2 + 6) + '" cy="' + (y - 11) + '" rx="6.5" ry="4.5" fill="url(#' + P + 'og)"/>';
+  }
+  function ball(P, x, y, r, c){
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="url(#' + P + c + ')"/><circle cx="' + r1(x - r * 0.35) + '" cy="' + r1(y - r * 0.38) + '" r="' + r1(r * 0.24) + '" fill="#FFFFFF" fill-opacity=".75"/>';
+  }
+  function lantern(P, x, by, s){
+    var k = '#15110D';
+    return '<circle cx="' + x + '" cy="' + r1(by - 50 * s) + '" r="' + r1(62 * s) + '" fill="url(#' + P + 'ha)"/>' +
+      '<rect x="' + r1(x - 21 * s) + '" y="' + r1(by - 12 * s) + '" width="' + r1(42 * s) + '" height="' + r1(12 * s) + '" rx="2" fill="' + k + '"/>' +
+      '<rect x="' + r1(x - 16 * s) + '" y="' + r1(by - 80 * s) + '" width="' + r1(32 * s) + '" height="' + r1(68 * s) + '" fill="url(#' + P + 'gs)"/>' +
+      '<ellipse cx="' + x + '" cy="' + r1(by - 38 * s) + '" rx="' + r1(4 * s) + '" ry="' + r1(9 * s) + '" fill="#FFFBE8"/>' +
+      [-17.2, -1.3, 14.6].map(function(dx){ return '<rect x="' + r1(x + dx * s) + '" y="' + r1(by - 80 * s) + '" width="' + r1(2.6 * s) + '" height="' + r1(68 * s) + '" fill="' + k + '"/>'; }).join('') +
+      '<rect x="' + r1(x - 17 * s) + '" y="' + r1(by - 48 * s) + '" width="' + r1(34 * s) + '" height="' + r1(2.2 * s) + '" fill="' + k + '"/>' +
+      '<path d="M' + r1(x - 25 * s) + ' ' + r1(by - 79 * s) + 'L' + x + ' ' + r1(by - 106 * s) + 'L' + r1(x + 25 * s) + ' ' + r1(by - 79 * s) + 'Z" fill="' + k + '"/>' +
+      '<path d="M' + r1(x - 27 * s) + ' ' + r1(by - 81 * s) + 'Q' + r1(x - 12 * s) + ' ' + r1(by - 102 * s) + ' ' + x + ' ' + r1(by - 110 * s) + 'Q' + r1(x + 12 * s) + ' ' + r1(by - 102 * s) + ' ' + r1(x + 27 * s) + ' ' + r1(by - 81 * s) +
+        'Q' + r1(x + 12 * s) + ' ' + r1(by - 89 * s) + ' ' + x + ' ' + r1(by - 93 * s) + 'Q' + r1(x - 12 * s) + ' ' + r1(by - 89 * s) + ' ' + r1(x - 27 * s) + ' ' + r1(by - 81 * s) + 'Z" fill="url(#' + P + 'sn)"/>' +
+      '<circle cx="' + x + '" cy="' + r1(by - 115 * s) + '" r="' + r1(5 * s) + '" fill="none" stroke="' + k + '" stroke-width="' + r1(2.4 * s) + '"/>';
+  }
+  function sceneLeft(P, cls){
+    return '<svg class="' + cls + '" viewBox="0 0 300 340" aria-hidden="true">' + defs(P) +
+      '<ellipse cx="150" cy="318" rx="200" ry="20" fill="#B9CFE0"/>' + treePro(P, 196, 304, 0.74) + treePro(P, 112, 310, 1.28) +
+      '<ellipse cx="150" cy="328" rx="200" ry="11" fill="url(#' + P + 'sn)"/>' + giftPro(P, 20, 284, 40, 32, 'gr') + giftPro(P, 66, 298, 26, 20, 'gg') + ball(P, 232, 318, 8, 'or') + ball(P, 256, 322, 6, 'og') + '</svg>';
+  }
+  function sceneRight(P, cls){
+    return '<svg class="' + cls + '" viewBox="0 0 250 320" aria-hidden="true">' + defs(P) +
+      '<ellipse cx="170" cy="298" rx="160" ry="20" fill="#B9CFE0"/>' + treePro(P, 196, 290, 1.12) + lantern(P, 76, 300, 0.95) +
+      '<ellipse cx="170" cy="308" rx="160" ry="11" fill="url(#' + P + 'sn)"/>' + giftPro(P, 118, 270, 34, 28, 'gg') + giftPro(P, 20, 288, 26, 18, 'gr') + ball(P, 160, 300, 7, 'og') + '</svg>';
+  }
+  function scene(){ return sceneLeft('nyL', 'ny-corner l pro') + sceneRight('nyR', 'ny-corner r pro'); }
+
+  // the left menu has a tall empty part on wide screens: the tree scene goes there, behind its buttons
+  function sideScene(){
+    var side = document.querySelector('.side-in');
+    if(!side || small) return;
+    var box = document.createElement('div');
+    box.className = 'ny-side';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = icePro(0.4, 'nySi') + sceneLeft('nyS', 'ny-side-scene');
+    side.appendChild(box);
+  }
+
   var draw = {
+    icepro: function(){ return icePro(small ? 0.36 : 0.9, 'nyIp'); }, scene: scene,
     ice: ice, garland: garland, pattern: pattern, trees: trees, gifts: gifts, drift: drift, town: town, stars: stars,
     flakes: function(){ return flakes(''); }, conf: function(){ return flakes('conf'); }, goldconf: function(){ return flakes('goldconf'); },
     aurora: function(){ return '<div class="ny-aurora"><i></i><i></i><i></i></div>'; }
   };
   // what hangs from the top is drawn last, so it stays in front of snow and trees
-  var order = ['aurora', 'stars', 'drift', 'town', 'trees', 'gifts', 'flakes', 'conf', 'goldconf', 'pattern', 'garland', 'ice'];
+  var order = ['aurora', 'stars', 'drift', 'town', 'trees', 'gifts', 'scene', 'flakes', 'conf', 'goldconf', 'pattern', 'garland', 'ice', 'icepro'];
 
   function build(){
     var layer = document.createElement('div');
@@ -167,6 +308,13 @@
     layer.innerHTML = order.filter(function(k){ return parts.indexOf(k) > -1; }).map(function(k){ return draw[k](); }).join('');
     document.body.setAttribute('data-ny', String(n));
     document.body.insertBefore(layer, document.body.firstChild);
+    if(opt.side) sideScene();
+  }
+
+  if(opt.night && !document.body.classList.contains('dark')){
+    document.body.classList.add('dark');
+    var moon = document.getElementById('darkToggle');
+    if(moon) moon.classList.add('mode-active');
   }
 
   // the picture is built only once its styles are there, so nothing flashes on the page
