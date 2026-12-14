@@ -1,0 +1,114 @@
+/* New Year background. One fixed layer behind the whole page (z-index:-1): it never takes space
+   and never sits above anything, so the layout stays exactly as it is.
+   Loaded only when a theme is switched on (see static/js/18-newyear.js). */
+.ny-bg{position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--ny-base);}
+.ny-bg::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:
+  radial-gradient(60% 50% at 10% 0%,var(--ny-g1),transparent 70%),
+  radial-gradient(55% 45% at 100% 32%,var(--ny-g2),transparent 70%),
+  radial-gradient(50% 42% at 38% 100%,var(--ny-g1),transparent 70%);}
+body[data-ny]{background:var(--ny-base);}
+body[data-ny] #pageHome{background:transparent;}
+/* the home page has its left menu on wide screens: the picture starts to the right of it */
+@media (min-width:821px){body:has(#pageHome.show) .ny-bg{left:236px;}}
+
+.ny-top{position:absolute;top:0;left:0;width:100%;display:block;}
+.ny-bottom{position:absolute;bottom:0;left:0;width:100%;display:block;}
+.ny-corner{position:absolute;bottom:0;height:auto;display:block;}
+.ny-corner.l{left:0;width:176px;}
+.ny-corner.r{right:0;width:128px;}
+@media (max-width:820px){
+  .ny-bottom,.ny-corner{bottom:58px;}
+  .ny-corner.l{width:104px;}
+  .ny-corner.r{width:76px;}
+}
+
+/* falling snow and confetti */
+.ny-flakes i{position:absolute;top:-8vh;display:block;background:var(--ny-flake);border-radius:50%;opacity:var(--o,.8);animation:nyFall var(--t,18s) linear var(--dl,0s) infinite;will-change:transform;}
+.ny-flakes i.f{border-radius:0;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 5.4 9.8 3.2M12 5.4l2.2-2.2M12 18.6l-2.2 2.2M12 18.6l2.2 2.2M6.3 8.7l-3 .8M6.3 8.7l-.8-3M17.7 15.3l3-.8M17.7 15.3l.8 3M6.3 15.3l-3-.8M6.3 15.3l-.8 3M17.7 8.7l3 .8M17.7 8.7l.8-3'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 5.4 9.8 3.2M12 5.4l2.2-2.2M12 18.6l-2.2 2.2M12 18.6l2.2 2.2M6.3 8.7l-3 .8M6.3 8.7l-.8-3M17.7 15.3l3-.8M17.7 15.3l.8 3M6.3 15.3l-3-.8M6.3 15.3l-.8 3M17.7 8.7l3 .8M17.7 8.7l.8-3'/%3E%3C/svg%3E") center/contain no-repeat;}
+.ny-flakes i.c{border-radius:2px;opacity:.9;}
+@keyframes nyFall{
+  0%{transform:translate3d(0,0,0) rotate(0deg);}
+  50%{transform:translate3d(var(--sx,20px),58vh,0) rotate(170deg);}
+  100%{transform:translate3d(0,116vh,0) rotate(340deg);}
+}
+
+/* twinkling sparkles */
+.ny-stars i{position:absolute;display:block;width:var(--s,14px);height:var(--s,14px);background:var(--ny-star);
+  -webkit-clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  animation:nyTwinkle var(--t,3s) ease-in-out var(--dl,0s) infinite;}
+@keyframes nyTwinkle{0%,100%{opacity:.25;transform:scale(.7);}50%{opacity:1;transform:scale(1);}}
+
+/* northern lights */
+.ny-aurora i{position:absolute;display:block;border-radius:50%;filter:blur(48px);opacity:var(--ny-au-o,.5);animation:nyDrift 18s ease-in-out infinite alternate;}
+.ny-aurora i:nth-child(1){left:-10%;top:-6%;width:70%;height:34%;background:var(--ny-a1);transform:rotate(-8deg);}
+.ny-aurora i:nth-child(2){left:30%;top:8%;width:80%;height:26%;background:var(--ny-a2);animation-delay:-6s;}
+.ny-aurora i:nth-child(3){left:5%;top:26%;width:60%;height:20%;background:var(--ny-a3);animation-delay:-11s;}
+@keyframes nyDrift{0%{transform:translate3d(-4%,0,0) rotate(-6deg);}100%{transform:translate3d(6%,3%,0) rotate(4deg);}}
+
+/* string lights */
+.ny-bg .w{fill:none;stroke:var(--ny-wire);stroke-width:1.6;}
+.ny-bg .cap{fill:var(--ny-wire);}
+.ny-bg .b1{fill:var(--ny-b1);}.ny-bg .b2{fill:var(--ny-b2);}.ny-bg .b3{fill:var(--ny-b3);}.ny-bg .b4{fill:var(--ny-b4);}.ny-bg .b5{fill:var(--ny-b5);}
+.ny-bg .ba{animation:nyBulb 2.4s ease-in-out infinite;}
+.ny-bg .bb{animation:nyBulb 2.4s ease-in-out -1.2s infinite;}
+@keyframes nyBulb{0%,100%{opacity:1;}50%{opacity:.35;}}
+
+/* drawn pieces */
+.ny-bg .ic{fill:var(--ny-ice);}
+.ny-bg .ih{fill:none;stroke:var(--ny-ice-hi);stroke-width:1.4;stroke-linecap:round;opacity:.85;}
+.ny-bg .sn{fill:var(--ny-snow);}
+.ny-bg .sn2{fill:var(--ny-snow2);}
+.ny-bg .t1{fill:#1E7548;}.ny-bg .t2{fill:#2A9160;}
+.ny-bg .tr{fill:#7A4B2A;}
+.ny-bg .o0{fill:#D8343A;}.ny-bg .o1{fill:#F2C14E;}.ny-bg .o2{fill:#5FA8F5;}
+.ny-bg .st{fill:#F2C14E;}
+.ny-bg .g0{fill:#C62828;}.ny-bg .g1{fill:#1D8F68;}.ny-bg .g2{fill:#2F6BFF;}
+.ny-bg .rb{fill:#F2C14E;}
+.ny-bg .h1{fill:var(--ny-h1);}.ny-bg .h2{fill:var(--ny-h2);}.ny-bg .rf{fill:var(--ny-rf);}
+.ny-bg .wl{fill:#FFD166;}
+.ny-bg .pb{fill:var(--ny-band);}
+.ny-bg .pg{fill:none;stroke:#E3C565;stroke-width:1.5;}
+.ny-bg .pl{fill:#E3C565;}
+.ny-bg .pt{fill:#2EC4B6;}
+
+@media (prefers-reduced-motion:reduce){
+  .ny-bg *{animation:none !important;}
+  .ny-flakes i{top:var(--y,20vh);}
+}
+
+/* ---- the ten themes: day colours, then night colours ---- */
+body[data-ny]{--ny-snow:#FFFFFF;--ny-snow2:#D5E6F7;--ny-ice:#B4D3F5;--ny-ice-hi:#FFFFFF;--ny-wire:#3E6B4E;--ny-star:#D4A72C;--ny-flake:#9DBFEA;
+  --ny-b1:#E24B4A;--ny-b2:#FFC94A;--ny-b3:#3FBF8F;--ny-b4:#4F9DFF;--ny-b5:#E86FA6;}
+body.dark[data-ny]{--ny-snow:#EDF4FB;--ny-snow2:#B9CDE4;--ny-ice:#CFE5FF;--ny-ice-hi:#FFFFFF;--ny-wire:#2C5A3D;--ny-star:#E8CB6A;--ny-flake:#FFFFFF;}
+
+body[data-ny="1"]{--ny-base:#E4F1E9;--ny-g1:rgba(46,125,80,.22);--ny-g2:rgba(227,197,101,.26);--ny-flake:#8CC2A4;--ny-ice:#B5DBC8;}
+body.dark[data-ny="1"]{--ny-base:#06150E;--ny-g1:rgba(30,120,75,.42);--ny-g2:rgba(150,120,35,.28);--ny-flake:#EAF6EF;--ny-ice:#D6EEE2;}
+
+body[data-ny="2"]{--ny-base:#E1EDFB;--ny-g1:rgba(47,107,255,.17);--ny-g2:rgba(120,190,255,.28);--ny-flake:#86B4EE;}
+body.dark[data-ny="2"]{--ny-base:#06132E;--ny-g1:rgba(47,107,255,.34);--ny-g2:rgba(60,150,255,.22);}
+
+body[data-ny="3"]{--ny-base:#FBEAE6;--ny-g1:rgba(198,40,40,.15);--ny-g2:rgba(242,193,78,.26);--ny-flake:#E7A59B;--ny-b1:#F2C14E;--ny-b2:#E24B4A;--ny-b3:#FFE2A0;--ny-b4:#F2C14E;--ny-b5:#E24B4A;}
+body.dark[data-ny="3"]{--ny-base:#24080B;--ny-g1:rgba(170,32,38,.45);--ny-g2:rgba(200,150,40,.22);--ny-flake:#FFE9E0;}
+
+body[data-ny="4"]{--ny-base:#EDF4FC;--ny-g1:rgba(150,190,240,.28);--ny-g2:rgba(200,225,255,.45);--ny-snow:#FFFFFF;--ny-snow2:#D3E4F7;}
+body.dark[data-ny="4"]{--ny-base:#0D1626;--ny-g1:rgba(90,130,190,.30);--ny-g2:rgba(120,160,220,.16);}
+
+body[data-ny="5"]{--ny-base:#ECEFFA;--ny-g1:rgba(90,100,220,.15);--ny-g2:rgba(255,209,102,.24);--ny-wire:#55607F;}
+body.dark[data-ny="5"]{--ny-base:#091130;--ny-g1:rgba(70,80,200,.36);--ny-g2:rgba(255,200,90,.13);--ny-wire:#38436B;}
+
+body[data-ny="6"]{--ny-base:#F8F1DC;--ny-g1:rgba(212,175,55,.26);--ny-g2:rgba(180,140,40,.18);--ny-star:#C39A1E;}
+body.dark[data-ny="6"]{--ny-base:#0D0C09;--ny-g1:rgba(212,175,55,.20);--ny-g2:rgba(120,90,20,.26);--ny-star:#E8CB6A;}
+
+body[data-ny="7"]{--ny-base:#EAF0FA;--ny-g1:transparent;--ny-g2:transparent;--ny-a1:#5DCAA5;--ny-a2:#AFA9EC;--ny-a3:#7FD6E0;--ny-au-o:.42;--ny-flake:#9AB3E6;}
+body.dark[data-ny="7"]{--ny-base:#0A0922;--ny-a1:#1D9E75;--ny-a2:#7F77DD;--ny-a3:#2EC4B6;--ny-au-o:.5;--ny-flake:#FFFFFF;}
+
+body[data-ny="8"]{--ny-base:#E6F0FB;--ny-g1:rgba(47,107,255,.12);--ny-g2:rgba(150,200,255,.30);--ny-h1:#BCD3EE;--ny-h2:#A9C4E6;--ny-rf:#86A9D6;}
+body.dark[data-ny="8"]{--ny-base:#07142E;--ny-g1:rgba(47,107,255,.26);--ny-g2:rgba(60,120,220,.18);--ny-h1:#15294F;--ny-h2:#1C3766;--ny-rf:#0E1F3F;}
+
+body[data-ny="9"]{--ny-base:#E7F3F3;--ny-g1:rgba(46,196,182,.18);--ny-g2:rgba(227,197,101,.24);--ny-band:#0C5C6E;--ny-star:#C9A227;}
+body.dark[data-ny="9"]{--ny-base:#061C2C;--ny-g1:rgba(46,196,182,.22);--ny-g2:rgba(200,160,60,.16);--ny-band:#0B3A4E;--ny-star:#E8CB6A;}
+
+body[data-ny="10"]{--ny-base:#FFF2EC;--ny-g1:rgba(198,40,40,.13);--ny-g2:rgba(29,158,117,.16);--ny-b1:#E24B4A;--ny-b2:#1D9E75;--ny-b3:#F2C14E;--ny-b4:#E24B4A;--ny-b5:#1D9E75;}
+body.dark[data-ny="10"]{--ny-base:#1B0A10;--ny-g1:rgba(170,32,38,.36);--ny-g2:rgba(29,158,117,.22);}
