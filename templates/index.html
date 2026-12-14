@@ -784,6 +784,8 @@
 <script src="{% static 'js/15-init.js' %}"></script>
 <script src="{% static 'js/16-ai.js' %}"></script>
 <script src="{% static 'js/17-import.js' %}"></script>
+{# New Year background: off unless switched on inside the script (or ?ny=1..10 to look at a variant). #}
+<script src="{% static 'js/18-newyear.js' %}" data-css="{% static 'ny.css' %}"></script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(e){console.error('SW xato:',e);});});}</script>
 
 </body>
