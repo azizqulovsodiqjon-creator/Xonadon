@@ -130,11 +130,12 @@
     return strip('ny-bottom', 'nyTown', 540, 120, o, small ? 0.6 : 1);
   }
 
-  function flakes(kind){
-    var count = small ? 16 : 30, o = '<div class="ny-flakes">', i;
+  // snow falls thicker and a little faster than confetti; n sets the number for a narrow place
+  function flakes(kind, n){
+    var count = n || (kind ? (small ? 16 : 30) : (small ? 28 : 56)), o = '<div class="ny-flakes">', i;
     var cols = kind === 'goldconf' ? ['#D4AF37', '#F2D680', '#B8891A', '#FFF1B8'] : ['#E24B4A', '#F2C14E', '#1D9E75', '#4F9DFF', '#E86FA6'];
     for(i = 0; i < count; i++){
-      var dur = 13 + rnd() * 16, st = 'left:' + r1(rnd() * 100) + '%;--t:' + r1(dur) + 's;--dl:-' + r1(rnd() * dur) + 's;--sx:' + Math.round(rnd() * 60 - 30) + 'px;--y:' + Math.round(rnd() * 90) + 'vh;';
+      var dur = kind ? 13 + rnd() * 16 : 9 + rnd() * 11, st = 'left:' + r1(rnd() * 100) + '%;--t:' + r1(dur) + 's;--dl:-' + r1(rnd() * dur) + 's;--sx:' + Math.round(rnd() * 60 - 30) + 'px;--y:' + Math.round(rnd() * 90) + 'vh;';
       if(kind){
         o += '<i class="c" style="' + st + 'width:' + (5 + Math.round(rnd() * 3)) + 'px;height:' + (9 + Math.round(rnd() * 5)) + 'px;background:' + cols[i % cols.length] + '"></i>';
       } else if(i % 3 === 0){
@@ -288,7 +289,7 @@
     var box = document.createElement('div');
     box.className = 'ny-side';
     box.setAttribute('aria-hidden', 'true');
-    box.innerHTML = icePro(0.4, 'nySi') + sceneLeft('nyS', 'ny-side-scene');
+    box.innerHTML = icePro(0.4, 'nySi') + sceneLeft('nyS', 'ny-side-scene') + flakes('', 12);
     side.appendChild(box);
   }
 
