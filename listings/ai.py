@@ -219,6 +219,7 @@ def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
 # The model of each service that can look at pictures, where the usual one cannot
 # (None: the service has no free one - set <slot>_VISION_MODEL to use it for photos).
 VISION_MODELS = {'groq': 'qwen/qwen3.8-27b', 'openrouter': None}  # groq: the same one the importer checks photos with
+PHOTO_ESTIMATE_TOKENS = 450  # Groq's free tier allows 1000 output tokens a minute for this model
 PHOTO_ESTIMATE_MAX = 3  # the picture model on Groq takes no more than three
 
 # Which model names to prefer when a service's configured model is gone (first match wins).
@@ -500,7 +501,8 @@ def _vision_providers():
     for p in providers():
         model = os.environ.get(f"{p['slot']}_VISION_MODEL", '').strip() or VISION_MODELS.get(p['name'], p['model'])
         if model:
-            out.append(dict(p, model=model))
+            # picture models answer directly: no hidden thinking to leave extra room for
+            out.append(dict(p, model=model, tokens_x=1, extra={}))
     return out
 
 
@@ -533,11 +535,12 @@ def estimate_from_photos(photos, facts, deal, currency, lang, market=None, why=N
             why.append(f"{provider['name']}: resting")
             continue
         try:
-            d = json.loads(ask(provider, messages, json_mode=True, max_tokens=300, temperature=0.2))
+            d = json.loads(ask(provider, messages, json_mode=True, max_tokens=PHOTO_ESTIMATE_TOKENS, temperature=0.2))
             low, mid, high = float(d['low_usd']), float(d['typical_usd']), float(d['high_usd'])
         except (AIError, ValueError, KeyError, TypeError) as exc:
             print(f"[ai.price_estimate] photos, {provider['name']} ({provider['model']}): {exc}")
-            why.append(f"{provider['name']} ({provider['model']}): " + re.sub(r'\s+', ' ', str(exc))[:220])
+            # the service's own text can name the account, so only the kind of failure goes to the browser
+            why.append(f"{provider['name']}: " + (f"http {exc.status}" if getattr(exc, 'status', None) else type(exc).__name__))
             if getattr(exc, 'status', None) == 429:
                 cache.set(_rest_key(provider), 1, 60)
             continue
