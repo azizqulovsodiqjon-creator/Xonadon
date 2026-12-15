@@ -515,19 +515,18 @@ def estimate_from_photos(photos, facts, deal, currency, lang, market=None, why=N
     task = {**facts, 'estimate': what}
     if market:
         task['similar_listings_on_the_site_usd'] = market
-    content = [{'type': 'text', 'text': json.dumps(task, ensure_ascii=False)}]
+    ask_text = (
+        "You are a real-estate appraiser in Jizzax region, Uzbekistan. Look at the photos of the property and at its "
+        f"details below, and estimate {what} in US dollars for the local market. Judge from what the photos show: "
+        "finish and repair quality, age and state of the building, furniture and appliances, kitchen and bathroom, "
+        "light, yard or view. Reply with JSON only: "
+        '{"low_usd": number, "typical_usd": number, "high_usd": number, "seen": string}. '
+        f'"seen" is 1-2 short sentences in {LANG_NAMES[lang]} naming what in the photos raised or lowered the price; '
+        "no numbers in it.\n\nDetails: " + json.dumps(task, ensure_ascii=False))
+    # One user message, text first: some picture models refuse a separate system message next to images.
+    content = [{'type': 'text', 'text': ask_text}]
     content += [{'type': 'image_url', 'image_url': {'url': url}} for url in photos]
-    messages = [
-        {'role': 'system', 'content':
-            "You are a real-estate appraiser in Jizzax region, Uzbekistan. Look at the photos of the property and at its "
-            f"details in the JSON, and estimate {what} in US dollars for the local market. Judge from what the photos show: "
-            "finish and repair quality, age and state of the building, furniture and appliances, kitchen and bathroom, "
-            "light, yard or view. Reply with JSON only: "
-            '{"low_usd": number, "typical_usd": number, "high_usd": number, "seen": string}. '
-            f'"seen" is 1-2 short sentences in {LANG_NAMES[lang]} naming what in the photos raised or lowered the price; '
-            "no numbers in it."},
-        {'role': 'user', 'content': content},
-    ]
+    messages = [{'role': 'user', 'content': content}]
     floor, ceiling = PRICE_BOUNDS_USD[deal]
     for provider in _vision_providers():
         if cache.get(_rest_key(provider)):
@@ -538,7 +537,7 @@ def estimate_from_photos(photos, facts, deal, currency, lang, market=None, why=N
             low, mid, high = float(d['low_usd']), float(d['typical_usd']), float(d['high_usd'])
         except (AIError, ValueError, KeyError, TypeError) as exc:
             print(f"[ai.price_estimate] photos, {provider['name']} ({provider['model']}): {exc}")
-            why.append(f"{provider['name']}: " + (f"http {exc.status}" if getattr(exc, 'status', None) else type(exc).__name__))
+            why.append(f"{provider['name']} ({provider['model']}): " + re.sub(r'\s+', ' ', str(exc))[:220])
             if getattr(exc, 'status', None) == 429:
                 cache.set(_rest_key(provider), 1, 60)
             continue
