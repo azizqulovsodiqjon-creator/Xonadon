@@ -3,10 +3,12 @@ AI helpers for Jizzax-Joy.
 
 Four features, all optional (the site works with no AI key at all):
 
-1. price_estimate  - a market price range computed from comparable listings
-                     already on the site (same deal/type, similar rooms/area,
-                     same district first). Numbers never come from the AI;
-                     it only explains them. The seller is free to ignore it.
+1. price_estimate  - when the seller has added photos, a model that can see
+                     pictures looks at them and suggests a range (rough, and
+                     labelled so). Without photos, or when no such model
+                     answers, the range is computed from comparable listings
+                     on the site and the AI only explains it. The seller is
+                     free to ignore either.
 2. describe        - writes the listing description from the form fields.
 3. assistant       - buyers type what they want in plain words; the AI turns
                      it into filters and the server finds matching listings.
@@ -24,6 +26,8 @@ Settings (environment):
                            (gsk_... Groq, AIza... Gemini, sk-or-... OpenRouter)
                            or set it with AI_PROVIDER=groq|gemini|openrouter|openai
     AI_MODEL, AI_BASE_URL  optional overrides for the first service
+    AI_VISION_MODEL, AI2_VISION_MODEL, OPENAI_VISION_MODEL
+                           the model that looks at photos, when the usual one cannot
     AI2_API_KEY, AI2_PROVIDER, AI2_MODEL, AI2_BASE_URL
                            optional second (backup) service
     OPENAI_API_KEY, OPENAI_TEXT_MODEL, OPENAI_BASE_URL
@@ -211,6 +215,11 @@ def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
         raise AIError(f"{provider['name']}: empty answer")
     return text
 
+
+# The model of each service that can look at pictures, where the usual one cannot
+# (None: the service has no free one - set <slot>_VISION_MODEL to use it for photos).
+VISION_MODELS = {'groq': 'qwen/qwen3.8-27b', 'openrouter': None}  # groq: the same one the importer checks photos with
+PHOTO_ESTIMATE_MAX = 4
 
 # Which model names to prefer when a service's configured model is gone (first match wins).
 PREFER_MODELS = {
@@ -457,6 +466,91 @@ def _price_explanation(est, facts, lang):
     return text if text and grounded(text, json.dumps(payload)) else None
 
 
+def _photo_data_urls(image_ids, listing_id):
+    """Up to four of the seller's photos, shrunk so the request stays small."""
+    import io
+    from .models import ListingImage
+    v = _views()
+    try:
+        ids = [int(i) for i in (image_ids or [])][:PHOTO_ESTIMATE_MAX]
+    except (TypeError, ValueError):
+        ids = []
+    rows = list(ListingImage.objects.filter(pk__in=ids, listing__isnull=True).values_list('image', flat=True))
+    if len(rows) < PHOTO_ESTIMATE_MAX and listing_id:
+        try:
+            rows += list(ListingImage.objects.filter(listing_id=int(listing_id)).order_by('id')
+                         .values_list('image', flat=True)[:PHOTO_ESTIMATE_MAX - len(rows)])
+        except (TypeError, ValueError):
+            pass
+    out = []
+    for uri in rows:
+        raw = v._data_uri_bytes(uri)[1]
+        if not raw:
+            continue
+        try:
+            out.append(v._compress_to_data_url(io.BytesIO(raw), max_dim=768, quality=70))
+        except Exception as exc:
+            print(f'[ai.price_estimate] photo skipped: {exc}')
+    return out
+
+
+def _vision_providers():
+    """The connected services with the model that can look at pictures."""
+    out = []
+    for p in providers():
+        model = os.environ.get(f"{p['slot']}_VISION_MODEL", '').strip() or VISION_MODELS.get(p['name'], p['model'])
+        if model:
+            out.append(dict(p, model=model))
+    return out
+
+
+PRICE_BOUNDS_USD = {'sotuv': (300, 5_000_000), 'ijara': (10, 20_000), 'kunlik': (2, 2_000)}
+
+
+def estimate_from_photos(photos, facts, deal, currency, lang, market=None):
+    """A rough range from what the photos show. Returns a dict, or None when no service that
+    can see pictures gave a usable answer."""
+    what = {'sotuv': 'the total sale price', 'ijara': 'the rent per month', 'kunlik': 'the rent per day'}[deal]
+    task = {**facts, 'estimate': what}
+    if market:
+        task['similar_listings_on_the_site_usd'] = market
+    content = [{'type': 'text', 'text': json.dumps(task, ensure_ascii=False)}]
+    content += [{'type': 'image_url', 'image_url': {'url': url}} for url in photos]
+    messages = [
+        {'role': 'system', 'content':
+            "You are a real-estate appraiser in Jizzax region, Uzbekistan. Look at the photos of the property and at its "
+            f"details in the JSON, and estimate {what} in US dollars for the local market. Judge from what the photos show: "
+            "finish and repair quality, age and state of the building, furniture and appliances, kitchen and bathroom, "
+            "light, yard or view. Reply with JSON only: "
+            '{"low_usd": number, "typical_usd": number, "high_usd": number, "seen": string}. '
+            f'"seen" is 1-2 short sentences in {LANG_NAMES[lang]} naming what in the photos raised or lowered the price; '
+            "no numbers in it."},
+        {'role': 'user', 'content': content},
+    ]
+    floor, ceiling = PRICE_BOUNDS_USD[deal]
+    for provider in _vision_providers():
+        if cache.get(_rest_key(provider)):
+            continue
+        try:
+            d = json.loads(ask(provider, messages, json_mode=True, max_tokens=300, temperature=0.2))
+            low, mid, high = float(d['low_usd']), float(d['typical_usd']), float(d['high_usd'])
+        except (AIError, ValueError, KeyError, TypeError) as exc:
+            print(f"[ai.price_estimate] photos, {provider['name']} ({provider['model']}): {exc}")
+            if getattr(exc, 'status', None) == 429:
+                cache.set(_rest_key(provider), 1, 60)
+            continue
+        if not (floor <= low <= mid <= high <= ceiling):
+            print(f"[ai.price_estimate] photos, {provider['name']}: range out of bounds {low}-{mid}-{high}")
+            continue
+        rate = _views()._usd_uzs_rate()
+        out_cur = 'uzs' if currency == 'uzs' else 'ye'
+        conv = (lambda x: x * rate) if out_cur == 'uzs' else (lambda x: x)
+        return {'low': _round_nice(conv(low), out_cur), 'mid': _round_nice(conv(mid), out_cur),
+                'high': _round_nice(conv(high), out_cur), 'currency': out_cur, 'photos': len(photos),
+                'note': str(d.get('seen') or '').strip()[:400]}
+    return None
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def price_estimate(request):
@@ -479,6 +573,21 @@ def price_estimate(request):
     est = estimate_price(deal, type_key, rooms, area, district, str(d.get('repair') or ''), str(d.get('condition') or ''),
                          currency, exclude_id=d.get('listing_id'))
     est['explanation'] = None
+    est['photo'] = None
+    facts = {'deal': deal, 'type': TYPE_KEYS[type_key], 'rooms': rooms, 'area_m2': area or None,
+             'district': district or None, 'floor': str(d.get('floor') or '')[:12] or None,
+             'repair': str(d.get('repair') or '')[:60] or None, 'condition': str(d.get('condition') or '')[:60] or None}
+    if configured():
+        photos = _photo_data_urls(d.get('image_ids'), d.get('listing_id'))
+        if photos:
+            rate = _views()._usd_uzs_rate()
+            market = None
+            if est['enough']:
+                back = (lambda x: round(x / rate)) if est['currency'] == 'uzs' else (lambda x: x)
+                market = {'low': back(est['low']), 'typical': back(est['mid']), 'high': back(est['high']), 'count': est['count']}
+            est['photo'] = estimate_from_photos(photos, facts, deal, currency, _lang(d.get('lang')), market)
+    if est['photo']:
+        return Response({'ok': True, **est})
     if est['enough'] and configured():
         try:
             est['explanation'] = _price_explanation(est, {'deal': deal, 'type': TYPE_KEYS[type_key], 'rooms': rooms,
