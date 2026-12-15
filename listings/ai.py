@@ -507,9 +507,10 @@ def _vision_providers():
 PRICE_BOUNDS_USD = {'sotuv': (300, 5_000_000), 'ijara': (10, 20_000), 'kunlik': (2, 2_000)}
 
 
-def estimate_from_photos(photos, facts, deal, currency, lang, market=None):
+def estimate_from_photos(photos, facts, deal, currency, lang, market=None, why=None):
     """A rough range from what the photos show. Returns a dict, or None when no service that
-    can see pictures gave a usable answer."""
+    can see pictures gave a usable answer (`why` then collects one short reason per service)."""
+    why = why if why is not None else []
     what = {'sotuv': 'the total sale price', 'ijara': 'the rent per month', 'kunlik': 'the rent per day'}[deal]
     task = {**facts, 'estimate': what}
     if market:
@@ -530,17 +531,20 @@ def estimate_from_photos(photos, facts, deal, currency, lang, market=None):
     floor, ceiling = PRICE_BOUNDS_USD[deal]
     for provider in _vision_providers():
         if cache.get(_rest_key(provider)):
+            why.append(f"{provider['name']}: resting")
             continue
         try:
             d = json.loads(ask(provider, messages, json_mode=True, max_tokens=300, temperature=0.2))
             low, mid, high = float(d['low_usd']), float(d['typical_usd']), float(d['high_usd'])
         except (AIError, ValueError, KeyError, TypeError) as exc:
             print(f"[ai.price_estimate] photos, {provider['name']} ({provider['model']}): {exc}")
+            why.append(f"{provider['name']}: " + (f"http {exc.status}" if getattr(exc, 'status', None) else type(exc).__name__))
             if getattr(exc, 'status', None) == 429:
                 cache.set(_rest_key(provider), 1, 60)
             continue
         if not (floor <= low <= mid <= high <= ceiling):
             print(f"[ai.price_estimate] photos, {provider['name']}: range out of bounds {low}-{mid}-{high}")
+            why.append(f"{provider['name']}: range")
             continue
         rate = _views()._usd_uzs_rate()
         out_cur = 'uzs' if currency == 'uzs' else 'ye'
@@ -579,13 +583,14 @@ def price_estimate(request):
              'repair': str(d.get('repair') or '')[:60] or None, 'condition': str(d.get('condition') or '')[:60] or None}
     if configured():
         photos = _photo_data_urls(d.get('image_ids'), d.get('listing_id'))
+        est['photoWhy'] = [] if photos else ['no photos']
         if photos:
             rate = _views()._usd_uzs_rate()
             market = None
             if est['enough']:
                 back = (lambda x: round(x / rate)) if est['currency'] == 'uzs' else (lambda x: x)
                 market = {'low': back(est['low']), 'typical': back(est['mid']), 'high': back(est['high']), 'count': est['count']}
-            est['photo'] = estimate_from_photos(photos, facts, deal, currency, _lang(d.get('lang')), market)
+            est['photo'] = estimate_from_photos(photos, facts, deal, currency, _lang(d.get('lang')), market, est['photoWhy'])
     if est['photo']:
         return Response({'ok': True, **est})
     if est['enough'] and configured():
