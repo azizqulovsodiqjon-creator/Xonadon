@@ -218,7 +218,7 @@ def ask(provider, messages, json_mode=False, max_tokens=500, temperature=0.3):
 
 # The model of each service that can look at pictures, where the usual one cannot
 # (None: the service has no free one - set <slot>_VISION_MODEL to use it for photos).
-VISION_MODELS = {'groq': 'meta-llama/llama-4-scout-17b-16e-instruct', 'openrouter': None}
+VISION_MODELS = {'groq': 'qwen/qwen3.8-27b', 'openrouter': None}  # groq: the same one the importer checks photos with
 PHOTO_ESTIMATE_MAX = 4
 
 # Which model names to prefer when a service's configured model is gone (first match wins).
