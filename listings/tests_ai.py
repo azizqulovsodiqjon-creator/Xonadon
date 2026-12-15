@@ -80,7 +80,7 @@ class PriceEstimateTests(AiTestBase):
         self.assertEqual((d['photo']['low'], d['photo']['mid'], d['photo']['high']), (41000, 45000, 49000))
         self.assertEqual(d['photo']['photos'], 1)
         self.assertIn("ta'mir", d['photo']['note'])
-        sent = ask.call_args[0][1][1]['content']
+        sent = ask.call_args[0][1][0]['content']
         self.assertTrue(any(part.get('type') == 'image_url' for part in sent))
 
     def test_a_nonsense_photo_answer_is_not_shown(self):
