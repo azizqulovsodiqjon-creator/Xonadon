@@ -391,6 +391,14 @@
   .field{margin-bottom:14px;}
   .field label{display:block;font-size:12.5px;font-weight:700;color:var(--teal-700);margin-bottom:6px;}
   .field input,.field textarea,.field select{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;font-family:'Space Grotesk','Onest',sans-serif;font-size:14px;background:var(--card);color:var(--ink);}
+  /* The browser paints fields it fills in (or remembers) pale blue with dark text; keep the
+     site's own colours there and show the field by its frame instead. */
+  .field input:-webkit-autofill,.field input:-webkit-autofill:hover,.field input:-webkit-autofill:focus,
+  .field textarea:-webkit-autofill,.field select:-webkit-autofill{
+    -webkit-box-shadow:0 0 0 1000px var(--card) inset;box-shadow:0 0 0 1000px var(--card) inset;
+    -webkit-text-fill-color:var(--ink);caret-color:var(--ink);transition:background-color 100000s ease-in-out 0s;}
+  .field input:autofill,.field textarea:autofill,.field select:autofill{box-shadow:0 0 0 1000px var(--card) inset;-webkit-text-fill-color:var(--ink);}
+  body.dark .field input,body.dark .field textarea,body.dark .field select{border-color:rgba(var(--ink-rgb),0.26);}
   .field input:focus,.field textarea:focus,.field select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent);}
   .field textarea{min-height:80px;resize:vertical;}
   .submit-btn{width:100%;background:var(--ink);color:var(--paper);border:none;padding:13px;border-radius:999px;font-weight:800;font-size:14.5px;margin-top:6px;}
@@ -570,12 +578,12 @@
   .post-body{padding:20px 6vw 60px;max-width:760px;margin:0 auto;}
   .post-title{font-weight:800;font-size:21px;margin:6px 0 18px;}
   .section-label{font-size:12.5px;font-weight:800;color:rgba(var(--ink-rgb),0.5);text-transform:uppercase;letter-spacing:0.4px;margin:20px 0 10px;}
-  .option-row{display:flex;align-items:center;gap:14px;padding:14px;border-radius:16px;margin-bottom:4px;cursor:pointer;font-weight:700;font-size:15px;transition:background .15s ease;}
+  .option-row{display:flex;align-items:center;gap:14px;padding:14px;border-radius:16px;margin-bottom:8px;cursor:pointer;font-weight:700;font-size:15px;border:1.5px solid rgba(var(--ink-rgb),0.16);transition:background .15s ease,border-color .15s ease;}
   .option-row .opt-ic{width:20px;height:20px;flex-shrink:0;color:rgba(var(--ink-rgb),0.6);}
-  .option-row:hover{background:var(--paper);}
+  .option-row:hover{background:var(--paper);border-color:var(--accent);}
   .breadcrumb{display:flex;align-items:center;gap:8px;color:rgba(var(--ink-rgb),0.5);font-size:13px;font-weight:600;margin-bottom:20px;}
   .upload-box{background:var(--paper);border-radius:16px;padding:20px;margin-bottom:22px;}
-  .upload-tile{width:78px;height:78px;border-radius:12px;background:#fff;border:1.5px dashed var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;color:rgba(var(--ink-rgb),0.5);font-size:22px;}
+  .upload-tile{width:78px;height:78px;border-radius:12px;background:var(--card);border:1.5px dashed rgba(var(--ink-rgb),0.32);display:flex;align-items:center;justify-content:center;cursor:pointer;color:rgba(var(--ink-rgb),0.5);font-size:22px;}
   .upload-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;}
   .upload-thumb{position:relative;width:78px;height:78px;border-radius:12px;overflow:hidden;flex-shrink:0;}
   .upload-thumb img{width:100%;height:100%;object-fit:cover;display:block;}

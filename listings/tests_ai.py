@@ -62,6 +62,43 @@ class PriceEstimateTests(AiTestBase):
         self.assertFalse(d['enough'])
         self.assertNotIn('mid', d)
 
+    def _photo(self):
+        import base64, io
+        from PIL import Image
+        from .models import ListingImage
+        buf = io.BytesIO()
+        Image.new('RGB', (40, 30), (200, 180, 150)).save(buf, 'JPEG')
+        return ListingImage.objects.create(image='data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode())
+
+    def test_price_comes_from_the_photos_when_there_are_some(self):
+        photo = self._photo()
+        answer = json.dumps({'low_usd': 41000, 'typical_usd': 45000, 'high_usd': 49000, 'seen': "Yangi ta'mir, oshxona jihozlangan."})
+        with mock.patch.object(ai, 'ask', return_value=answer) as ask:
+            d = self.client.post('/api/ai/price-estimate/', {'deal': 'sotuv', 'type_key': 'kvartira', 'rooms': 3, 'area': 80,
+                                                             'district': 'Jizzax shahri', 'image_ids': [photo.id]},
+                                 content_type='application/json').json()
+        self.assertEqual((d['photo']['low'], d['photo']['mid'], d['photo']['high']), (41000, 45000, 49000))
+        self.assertEqual(d['photo']['photos'], 1)
+        self.assertIn("ta'mir", d['photo']['note'])
+        sent = ask.call_args[0][1][1]['content']
+        self.assertTrue(any(part.get('type') == 'image_url' for part in sent))
+
+    def test_a_nonsense_photo_answer_is_not_shown(self):
+        photo = self._photo()
+        answer = json.dumps({'low_usd': 90000, 'typical_usd': 5, 'high_usd': 10, 'seen': ''})
+        with mock.patch.object(ai, 'ask', return_value=answer):
+            d = self.client.post('/api/ai/price-estimate/', {'deal': 'sotuv', 'type_key': 'kvartira', 'area': 80,
+                                                             'image_ids': [photo.id]}, content_type='application/json').json()
+        self.assertIsNone(d['photo'])
+        self.assertFalse(d['enough'])
+
+    def test_without_photos_the_photo_model_is_not_asked(self):
+        with mock.patch.object(ai, 'ask') as ask:
+            d = self.client.post('/api/ai/price-estimate/', {'deal': 'sotuv', 'type_key': 'kvartira', 'area': 80},
+                                 content_type='application/json').json()
+        self.assertIsNone(d['photo'])
+        ask.assert_not_called()
+
     def test_soum_prices_are_converted(self):
         for price in ('600000000', '625000000', '650000000'):
             _listing(price=price, currency='uzs')

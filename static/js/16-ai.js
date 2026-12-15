@@ -40,6 +40,8 @@
       condition: postCondition, mortgage: postMortgage,
       price: document.getElementById('postPrice').value.trim(), currency: postCurrency,
       listing_id: typeof editingListingId !== 'undefined' ? editingListingId : null,
+      // photos already uploaded for this listing: the price is judged from them
+      image_ids: (typeof postPhotos !== 'undefined' ? postPhotos : []).filter(function(p){ return p.imageId && !p.failed; }).map(function(p){ return p.imageId; }),
       lang: aiLang()
     };
   }
@@ -51,13 +53,40 @@
     if(postDeal === 'sotuv' && postTypeKey !== 'yer' && !f.area){ toast("Avval maydonni kiriting."); return; }
     btn.disabled = true;
     box.classList.remove('hidden');
-    box.innerHTML = '<div class="ai-muted">Saytdagi o\'xshash e\'lonlar tahlil qilinmoqda...</div>';
+    var hasPhotos = f.image_ids.length > 0 || (typeof postPhotos !== 'undefined' && postPhotos.some(function(p){ return p.existing; }));
+    if(typeof postPhotos !== 'undefined' && postPhotos.some(function(p){ return p.uploading; })){ btn.disabled = false; box.classList.add('hidden'); toast("Rasmlar hali yuklanmoqda, biroz kuting."); return; }
+    box.innerHTML = '<div class="ai-muted">' + (hasPhotos && aiOn ? 'Rasmlar ko\'rib chiqilmoqda...' : 'Saytdagi o\'xshash e\'lonlar tahlil qilinmoqda...') + '</div>';
     aiPost('price-estimate/', f).then(function(res){
       btn.disabled = false;
       var d = res.data || {};
       if(res.status !== 200 || !d.ok){ box.innerHTML = '<div class="ai-muted">' + escapeHtml(aiError(res, "Baholab bo'lmadi.")) + '</div>'; return; }
+      function useButton(mid, cur){
+        document.getElementById('aiUsePriceBtn').addEventListener('click', function(){
+          document.getElementById('postPrice').value = String(mid);
+          if(cur !== postCurrency){
+            var b = document.querySelector('#currencyToggle button[data-currency="' + cur + '"]');
+            if(b) b.click();
+          }
+          toast("Narx qo'yildi - xohlasangiz o'zgartirishingiz mumkin.");
+        });
+      }
+      var useRow = '<div class="ai-price-actions"><button type="button" class="qbtn" id="aiUsePriceBtn">Shu narxni qo\'yish</button>' +
+        '<span class="ai-muted">Majburiy emas - narxni o\'zingiz belgilaysiz.</span></div>';
+      if(d.photo){
+        var ph = d.photo;
+        box.innerHTML =
+          '<div class="ai-price-head">Rasmlar asosida taxminiy narx</div>' +
+          '<div class="ai-price-range">' + aiNum(ph.low) + ' – ' + aiNum(ph.high) + ' ' + aiCur(ph.currency) + '</div>' +
+          '<div class="ai-muted">O\'rtacha: <b>' + aiNum(ph.mid) + ' ' + aiCur(ph.currency) + '</b> · ' + ph.photos + ' ta rasm ko\'rib chiqildi</div>' +
+          (ph.note ? '<div class="ai-expl">' + escapeHtml(ph.note) + '</div>' : '') +
+          (d.enough ? '<div class="ai-muted">Saytdagi o\'xshash ' + d.count + ' ta e\'lon: ' + aiNum(d.low) + ' – ' + aiNum(d.high) + ' ' + aiCur(d.currency) + '</div>' : '') +
+          '<div class="ai-muted">Bu sun\'iy intellektning rasmga qarab bergan taxmini - aniq baho emas.</div>' + useRow;
+        useButton(ph.mid, ph.currency);
+        return;
+      }
+      var why = !hasPhotos ? "Rasmga qarab baholash uchun avval uy rasmlarini qo'shing. " : (aiOn ? "Rasmlarni hozir baholab bo'lmadi. " : '');
       if(!d.enough){
-        box.innerHTML = '<div class="ai-muted">Saytda o\'xshash e\'lonlar hali kam (' + (d.count || 0) + ' ta), shuning uchun aniq baholab bo\'lmaydi. Narxni o\'zingiz belgilang.</div>';
+        box.innerHTML = '<div class="ai-muted">' + escapeHtml(why) + 'Saytda o\'xshash e\'lonlar hali kam (' + (d.count || 0) + ' ta), shuning uchun aniq baholab bo\'lmaydi. Narxni o\'zingiz belgilang.</div>';
         return;
       }
       var conf = {high: 'yuqori', medium: "o'rtacha", low: 'past'}[d.confidence] || d.confidence;
@@ -68,16 +97,8 @@
         '<div class="ai-muted">O\'rtacha: <b>' + aiNum(d.mid) + ' ' + aiCur(d.currency) + '</b>' + (d.perM2 ? ' · 1 m² ≈ ' + aiNum(d.perM2) + ' ' + aiCur(d.currency) : '') + '</div>' +
         '<div class="ai-muted">' + d.count + ' ta ' + where + ' e\'lon asosida · ishonchlilik: ' + conf + '</div>' +
         (d.explanation ? '<div class="ai-expl">' + escapeHtml(d.explanation) + '</div>' : '') +
-        '<div class="ai-price-actions"><button type="button" class="qbtn" id="aiUsePriceBtn">Shu narxni qo\'yish</button>' +
-        '<span class="ai-muted">Majburiy emas - narxni o\'zingiz belgilaysiz.</span></div>';
-      document.getElementById('aiUsePriceBtn').addEventListener('click', function(){
-        document.getElementById('postPrice').value = String(d.mid);
-        if(d.currency !== postCurrency){
-          var b = document.querySelector('#currencyToggle button[data-currency="' + d.currency + '"]');
-          if(b) b.click();
-        }
-        toast("Narx qo'yildi - xohlasangiz o'zgartirishingiz mumkin.");
-      });
+        (why ? '<div class="ai-muted">' + escapeHtml(why) + '</div>' : '') + useRow;
+      useButton(d.mid, d.currency);
     }).catch(function(){ btn.disabled = false; box.innerHTML = '<div class="ai-muted">Baholab bo\'lmadi.</div>'; });
   }
 
