@@ -27,10 +27,55 @@
         : el.getAttribute('data-price');
     });
   }
+  // One paid plan is a pack of placements (paymentInfo.packs): the listing
+  // being posted uses one, the rest stay with the profile (credits) and
+  // post or upgrade later listings with no payment.
+  function myCredits(tier){
+    var c = paymentInfo.credits;
+    if(c && c[tier] != null) return c[tier];
+    return (currentProfile && currentProfile[tier + '_credits']) || 0;
+  }
+  function usesCredit(tier){
+    tier = tier || postTier;
+    return (tier === 'top' || tier === 'vip') && !paymentInfo.tiersFree && myCredits(tier) > 0;
+  }
+  function packText(tier){
+    var pk = paymentInfo.packs ? paymentInfo.packs[tier] : null;
+    return pk ? pk.top + ' ta TOP + ' + pk.vip + ' ta VIP' : '';
+  }
+  function syncCreditsFromProfile(p){
+    if(p && p.top_credits != null) paymentInfo.credits = {top: p.top_credits || 0, vip: p.vip_credits || 0};
+    renderCredits();
+  }
+  function spendLocalCredit(tier){
+    if(paymentInfo.credits && paymentInfo.credits[tier] > 0) paymentInfo.credits[tier]--;
+    if(currentProfile && currentProfile[tier + '_credits'] > 0) currentProfile[tier + '_credits']--;
+    renderCredits();
+  }
+  // the tier cards' pack line, and the "what I have left" line in the balance tab
+  function renderCredits(){
+    ['top', 'vip'].forEach(function(tier){
+      var el = document.querySelector('#tierToggle .tier-card-pack[data-pack="' + tier + '"]');
+      if(!el) return;
+      var text = packText(tier), left = myCredits(tier);
+      if(paymentInfo.tiersFree || !text){ el.innerHTML = ''; return; }
+      el.innerHTML = left > 0
+        ? '<b>Paketingizda ' + left + ' ta qoldi</b>'
+        : 'Paket: <b>' + text + '</b> e\'lon';
+    });
+    var box = document.getElementById('packCredits');
+    if(box){
+      var t = myCredits('top'), v = myCredits('vip');
+      box.classList.toggle('hidden', !(t || v));
+      box.innerHTML = '<span class="pack-credits-title">Paketingizda qolgan joylar</span>' +
+        '<span class="pack-credits-row"><b>' + t + '</b> ta TOP</span><span class="pack-credits-row"><b>' + v + '</b> ta VIP</span>';
+    }
+  }
   function loadPaymentConfig(cb){
     fetch(PAYMENT_CONFIG_API).then(function(r){ return r.json(); }).then(function(data){
       paymentInfo = data;
       markTierCardsFree();
+      renderCredits();
       updatePaymentSummary();
       if(cb) cb();
     }).catch(function(err){ console.error('payment config xato:', err); if(cb) cb(); });
@@ -101,7 +146,13 @@
     if(discountPercent && (tier === 'top' || tier === 'vip')){
       discountText = ' Sizda ' + stageLabels[tier] + ' uchun ' + discountPercent + '% chegirma bor!';
     }
-    return lifecycleText + ' ' + countText + discountText;
+    var packInfo = '';
+    if((tier === 'top' || tier === 'vip') && !paymentInfo.tiersFree && packText(tier)){
+      packInfo = usesCredit(tier)
+        ? ' Paketingizdagi joy ishlatiladi - to\'lov shart emas.'
+        : ' Bitta to\'lov - ' + packText(tier) + ' e\'lon uchun joy: bittasi shu e\'longa ketadi, qolgani hisobingizda saqlanadi.';
+    }
+    return lifecycleText + ' ' + countText + discountText + packInfo;
   }
   function updatePaymentSummary(){
     var amountEl = document.getElementById('paymentAmount');
@@ -122,7 +173,12 @@
           : "Karta tanlansa, keyingi qadamda summa va e'lon turi Stripe to'lov sahifasida ko'rsatiladi.");
     }
     markTierCardsFree();
-    if(!isPaidTier() || paymentInfo.tiersFree){
+    renderCredits();
+    if(usesCredit()){
+      amountEl.textContent = 'Paketdan';
+      if(methodToggle) methodToggle.classList.add('hidden');
+      if(noteEl){ noteEl.classList.remove('hidden'); noteEl.textContent = 'Paketingizdagi ' + (postTier === 'vip' ? 'VIP' : 'TOP') + ' joylardan biri ishlatiladi (' + myCredits(postTier) + ' ta qolgan). To\'lov shart emas.'; }
+    } else if(!isPaidTier() || paymentInfo.tiersFree){
       amountEl.textContent = 'Bepul';
       if(methodToggle) methodToggle.classList.add('hidden');
       if(noteEl) noteEl.classList.add('hidden');
@@ -150,7 +206,7 @@
       if(balEl) balEl.textContent = formatUsd(myBalanceCents());
     }
     if(!editingListingId){
-      if(!isPaidTier() || paymentInfo.tiersFree){
+      if(!isPaidTier() || paymentInfo.tiersFree || usesCredit()){
         finishBtn.textContent = "E'lon joylash";
       } else if(postPayMethod === 'balance'){
         finishBtn.textContent = "Balansdan to'lash va joylash";
@@ -514,6 +570,7 @@
       fetch(PAYMENT_CONFIG_API + '?username=' + encodeURIComponent(uname)).then(function(r){ return r.json(); }).then(function(data){
         paymentInfo = data;
         markTierCardsFree();
+        renderCredits();
         updatePaymentSummary();
       }).catch(function(err){ console.error('payment config (discount) xato:', err); updatePaymentSummary(); });
     }

@@ -169,6 +169,11 @@ class Profile(models.Model):
     # normal `id` PK.
     public_id = models.CharField(max_length=6, unique=True, blank=True)
     balance_cents = models.IntegerField(default=0)  # USD cents, topped up via Stripe
+    # Placements left over from a bought TOP/VIP plan: one payment buys a
+    # pack (see TIER_PACKS in views.py), the first placement is used at once
+    # and the rest wait here until the owner spends them on other listings.
+    top_credits = models.IntegerField(default=0)
+    vip_credits = models.IntegerField(default=0)
     # True once an admin approves a VerificationRequest for this profile -
     # drives the checkmark shown next to their name across the site.
     verified = models.BooleanField(default=False)

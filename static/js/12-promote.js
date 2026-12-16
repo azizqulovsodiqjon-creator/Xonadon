@@ -9,6 +9,7 @@
     var cents = paymentInfo.prices ? paymentInfo.prices[tier] : null;
     var labels = {top: 'TOP', vip: 'VIP'};
     if(paymentInfo.tiersFree) return labels[tier] + ' — tekin';
+    if(usesCredit(tier)) return labels[tier] + ' — paketdan (' + myCredits(tier) + ' ta)';
     if(uzProviders().length && paymentInfo.pricesUzs){
       return labels[tier] + ' — ' + formatUzs(paymentInfo.pricesUzs[tier]);
     }
@@ -57,8 +58,9 @@
         selectedTier = this.getAttribute('data-tier');
         document.getElementById('upgradeTierPayRow').classList.remove('hidden');
         // free for now: no payment method to pick
-        document.getElementById('upgradeTierPayMethod').classList.toggle('hidden', !!paymentInfo.tiersFree);
-        document.getElementById('upgradeConfirmBtn').textContent = paymentInfo.tiersFree ? "Tekin o'tkazish" : "To'lov qilish";
+        var fromPack = usesCredit(selectedTier);
+        document.getElementById('upgradeTierPayMethod').classList.toggle('hidden', !!paymentInfo.tiersFree || fromPack);
+        document.getElementById('upgradeConfirmBtn').textContent = paymentInfo.tiersFree ? "Tekin o'tkazish" : (fromPack ? "Paketdan o'tkazish" : "To'lov qilish");
       });
     });
     body.querySelectorAll('#upgradeTierPayMethod button').forEach(function(b){
@@ -95,6 +97,31 @@
             console.error('upgrade free xato:', err);
             alert("Xato yuz berdi.");
             btn.disabled = false; btn.textContent = "Tekin o'tkazish";
+          });
+        return;
+      }
+      if(usesCredit(selectedTier)){
+        fetch(API_BASE + listingId + '/upgrade-tier/credit/', {
+          method: 'POST', credentials: 'same-origin',
+          headers: csrfHeaders({'Content-Type': 'application/json'}),
+          body: JSON.stringify({tier: selectedTier})
+        }).then(function(r){ return r.json().then(function(d){ return {status:r.status, data:d}; }); })
+          .then(function(res){
+            if(res.status === 200 && res.data.ok){
+              if(res.data.profile) applyProfile(res.data.profile);
+              loadListings(function(){
+                renderPublic();
+                toast("Paketdan ishlatildi, e'lon " + (selectedTier==='vip'?'VIP':'TOP') + "'ga o'tkazildi!");
+                openDetail(listingId, false);
+              });
+            } else {
+              alert((res.data && res.data.error) || "Xato yuz berdi.");
+              btn.disabled = false; btn.textContent = "Paketdan o'tkazish";
+            }
+          }).catch(function(err){
+            console.error('upgrade credit xato:', err);
+            alert("Xato yuz berdi.");
+            btn.disabled = false; btn.textContent = "Paketdan o'tkazish";
           });
         return;
       }

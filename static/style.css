@@ -1393,3 +1393,102 @@ body.dark .cat-tile.active .cat-ico{background:#fff;color:#0B3D91;}
 .empty-note.empty-big{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;max-width:420px;margin:0 auto;padding:64px 16px 72px;font-size:15px;line-height:1.5;color:rgba(var(--ink-rgb),.6);}
 .empty-ic{width:60px;height:60px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:rgba(47,107,255,.1);color:var(--accent-bright);}
 @media (max-width:820px){.empty-note.empty-big{padding:40px 16px 48px;font-size:14px;}}
+
+/* ===== plan packs: what a paid plan holds, and what is left of it ===== */
+.tier-card-pack{display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:12px;line-height:1.45;color:rgba(var(--ink-rgb),.72);}
+.tier-card-pack:empty{display:none;}
+.tier-card-pack b{color:var(--accent);font-weight:800;}
+.pack-credits{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;max-width:420px;margin-top:14px;padding:12px 14px;border:1px solid var(--card-line);border-radius:14px;background:var(--card);font-size:13.5px;}
+.pack-credits.hidden{display:none;}
+.pack-credits-title{flex:1 1 100%;font-weight:700;color:rgba(var(--ink-rgb),.7);font-size:12.5px;}
+.pack-credits-row b{color:var(--accent);font-size:16px;}
+
+/* =====================================================================
+   Design picker (19-theme.js): the visitor's own colour scheme.
+   A scheme only changes colour variables, so nothing on the page moves.
+   "Klassik ko'k" and "Tungi" are the site's own day and night colours and
+   need no rules here; "Yangi yil" is the New Year layer (ny.css).
+   ===================================================================== */
+body[data-theme="emerald"]:not(.dark){--ink:#0F2A22;--ink-rgb:15,42,34;--paper:#F1F8F4;--card-2:#F5FAF7;--teal-900:#0B2A20;--teal-700:#5E7A6F;
+  --accent:#0F7A5A;--accent-rgb:15,122,90;--accent-deep:#0A5740;--accent-bright:#19B383;--accent2:#0F7A5A;--accent2-soft:#D9F1E8;
+  --turquoise:#0F7A5A;--turquoise-soft:#D9F1E8;--gold:#19B383;--gold-soft:#E1F4EC;--gold-ink:#0A5740;--card-line:#D3E7DE;--shadow-rgb:15,42,34;
+  --surf:#F1F8F4;--side:#0A4A38;}
+body[data-theme="violet"]:not(.dark){--ink:#1D1438;--ink-rgb:29,20,56;--paper:#F6F3FC;--card-2:#F9F7FD;--teal-900:#1A1136;--teal-700:#6F6690;
+  --accent:#5B34C9;--accent-rgb:91,52,201;--accent-deep:#3F2296;--accent-bright:#8A63F5;--accent2:#5B34C9;--accent2-soft:#E7DEFB;
+  --turquoise:#5B34C9;--turquoise-soft:#E7DEFB;--gold:#8A63F5;--gold-soft:#ECE5FC;--gold-ink:#3F2296;--card-line:#DFD7F2;--shadow-rgb:29,20,56;
+  --surf:#F6F3FC;--side:#2F1A78;}
+body[data-theme="sand"]:not(.dark){--ink:#2B1B10;--ink-rgb:43,27,16;--paper:#FBF6EF;--card-2:#FDF9F4;--teal-900:#2A190D;--teal-700:#86705F;
+  --accent:#B4531A;--accent-rgb:180,83,26;--accent-deep:#8A3D10;--accent-bright:#E07B39;--accent2:#B4531A;--accent2-soft:#F8E3D3;
+  --turquoise:#B4531A;--turquoise-soft:#F8E3D3;--gold:#E07B39;--gold-soft:#FAEADD;--gold-ink:#8A3D10;--card-line:#EBDCC9;--shadow-rgb:43,27,16;
+  --surf:#FBF6EF;--side:#5A2A10;}
+/* the few places that had the blue written in */
+body[data-theme]:not(.dark) .cat-ico{background:linear-gradient(140deg,var(--accent-bright) 0%,var(--accent) 100%);box-shadow:0 8px 16px -8px rgba(var(--accent-rgb),.6);}
+body[data-theme]:not(.dark) .side-post{color:var(--accent);}
+body[data-theme]:not(.dark) .balance-card{background:linear-gradient(135deg,var(--accent-deep) 0%,var(--accent-bright) 100%);}
+body[data-theme]:not(.dark) .ai-fab,body[data-theme]:not(.dark) .ai-chat-head,body[data-theme]:not(.dark) .ai-msg.me,body[data-theme]:not(.dark) .ai-send{background:linear-gradient(120deg,var(--accent-deep) 0%,var(--accent-bright) 100%);}
+
+#themeBtn svg{width:18px;height:18px;}
+/* phones: the palette sits in the second header row, between night mode and the search */
+@media (max-width:820px){#themeBtn{order:4;}}
+.theme-modal{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(6,12,26,.58);}
+.theme-modal.hidden{display:none;}
+.theme-sheet{width:100%;max-width:760px;max-height:100%;overflow-y:auto;padding:22px;border-radius:20px;background:var(--card);color:var(--ink);border:1px solid var(--card-line);box-shadow:0 30px 70px -20px rgba(0,0,0,.55);}
+.theme-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;}
+.theme-title{font-size:20px;font-weight:700;letter-spacing:-.01em;}
+.theme-sub{margin-top:4px;font-size:13px;color:rgba(var(--ink-rgb),.62);}
+.theme-close{flex-shrink:0;width:36px;height:36px;border-radius:50%;border:1px solid var(--card-line);background:transparent;color:var(--ink);font-size:20px;line-height:1;}
+.theme-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px;}
+.theme-card{display:block;padding:8px 8px 10px;border-radius:16px;border:2px solid var(--card-line);background:transparent;color:var(--ink);text-align:left;transition:border-color .15s ease,transform .15s ease;}
+.theme-card:hover{transform:translateY(-2px);}
+.theme-card.sel{border-color:var(--accent-bright);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.22);}
+.theme-name{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 4px 0;font-size:14px;font-weight:700;}
+.theme-tick{display:none;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:var(--accent-bright);}
+.theme-card.sel .theme-tick{display:inline-flex;}
+
+/* the small picture of the site in each choice: it is drawn with that choice's own colours */
+.theme-prev{position:relative;display:grid;grid-template-columns:23% 1fr;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:var(--tp-bg);border:1px solid var(--tp-line);}
+.theme-prev i{display:block;font-style:normal;}
+.tp-side{display:flex;flex-direction:column;gap:5%;padding:10% 12%;background:var(--tp-side);}
+.tp-logo{height:9%;width:80%;border-radius:3px;background:rgba(255,255,255,.9);margin-bottom:6%;}
+.tp-nav{height:8%;border-radius:3px;background:rgba(255,255,255,.28);}
+.tp-nav.on{background:var(--tp-side-on);}
+.tp-post{margin-top:auto;height:11%;border-radius:3px;background:var(--tp-post);}
+.tp-main{display:flex;flex-direction:column;gap:6%;padding:5% 5% 0;min-width:0;}
+.tp-top{display:flex;gap:4%;height:10%;}
+.tp-search{flex:1;border-radius:4px;background:var(--tp-surf);border:1px solid var(--tp-line);}
+.tp-cta{width:24%;border-radius:4px;background:var(--tp-accent);}
+.tp-tiles{display:flex;gap:4%;height:15%;}
+.tp-tiles i{flex:1;border-radius:4px;background:var(--tp-surf);border:1px solid var(--tp-line);position:relative;}
+.tp-tiles i::before{content:"";position:absolute;left:10%;top:22%;width:26%;height:56%;border-radius:3px;background:linear-gradient(140deg,var(--tp-accent2),var(--tp-accent));}
+.tp-h{height:5%;width:34%;border-radius:2px;background:var(--tp-ink);opacity:.85;}
+.tp-cards{display:flex;gap:4%;flex:1;min-height:0;}
+.tp-card{flex:1;display:flex;flex-direction:column;border-radius:5px 5px 0 0;overflow:hidden;background:var(--tp-card);border:1px solid var(--tp-line);border-bottom:none;}
+.tp-img{height:52%;background:var(--tp-img);position:relative;}
+.tp-img::before{content:"";position:absolute;left:8%;top:10%;width:30%;height:20%;border-radius:2px;background:#F2B400;}
+.tp-l1{height:9%;width:62%;margin:9% 10% 0;border-radius:2px;background:var(--tp-ink);opacity:.9;}
+.tp-l2{height:6%;width:80%;margin:6% 10% 0;border-radius:2px;background:var(--tp-ink);opacity:.35;}
+.tp-card:nth-child(2) .tp-img{filter:hue-rotate(40deg);}
+.tp-card:nth-child(3) .tp-img{filter:hue-rotate(-50deg);}
+.tp-extra{display:none !important;}
+.theme-prev[data-theme="blue"]{--tp-bg:#FFFFFF;--tp-side:#0A2A66;--tp-side-on:rgba(255,255,255,.55);--tp-post:#FFFFFF;--tp-surf:#F3F6FB;--tp-card:#FFFFFF;--tp-line:#DCE4F0;--tp-ink:#0E1B33;--tp-accent:#0B3D91;--tp-accent2:#3B7BFF;--tp-img:#B9C9E6;}
+.theme-prev[data-theme="night"]{--tp-bg:#0D1117;--tp-side:#090C12;--tp-side-on:rgba(47,107,255,.6);--tp-post:#2F6BFF;--tp-surf:#161C26;--tp-card:#161C26;--tp-line:#263041;--tp-ink:#EEF3F7;--tp-accent:#2F6BFF;--tp-accent2:#7BA4FF;--tp-img:#3A4860;}
+.theme-prev[data-theme="emerald"]{--tp-bg:#FFFFFF;--tp-side:#0A4A38;--tp-side-on:rgba(255,255,255,.55);--tp-post:#FFFFFF;--tp-surf:#F1F8F4;--tp-card:#FFFFFF;--tp-line:#D3E7DE;--tp-ink:#0F2A22;--tp-accent:#0F7A5A;--tp-accent2:#19B383;--tp-img:#B7DCCB;}
+.theme-prev[data-theme="violet"]{--tp-bg:#FFFFFF;--tp-side:#2F1A78;--tp-side-on:rgba(255,255,255,.55);--tp-post:#FFFFFF;--tp-surf:#F6F3FC;--tp-card:#FFFFFF;--tp-line:#DFD7F2;--tp-ink:#1D1438;--tp-accent:#5B34C9;--tp-accent2:#8A63F5;--tp-img:#CFC2F1;}
+.theme-prev[data-theme="sand"]{--tp-bg:#FFFFFF;--tp-side:#5A2A10;--tp-side-on:rgba(255,255,255,.55);--tp-post:#FFFFFF;--tp-surf:#FBF6EF;--tp-card:#FFFFFF;--tp-line:#EBDCC9;--tp-ink:#2B1B10;--tp-accent:#B4531A;--tp-accent2:#E07B39;--tp-img:#EBCFB4;}
+.theme-prev[data-theme="ny"]{--tp-bg:#050E24;--tp-side:#040A1B;--tp-side-on:rgba(227,197,101,.6);--tp-post:#2F6BFF;--tp-surf:#12234B;--tp-card:#0B1731;--tp-line:rgba(227,197,101,.34);--tp-ink:#F2F5FB;--tp-accent:#2F6BFF;--tp-accent2:#7BA4FF;--tp-img:#3A4E7C;
+  background:radial-gradient(70% 60% at 10% 0%,rgba(28,78,196,.6),transparent 70%),#050E24;}
+/* the New Year choice also shows its icicles, snow and a little fir */
+.theme-prev[data-theme="ny"] .tp-extra{display:block !important;position:absolute;pointer-events:none;}
+.theme-prev[data-theme="ny"] .tp-ice{left:0;right:0;top:0;height:9%;background:
+  linear-gradient(#fff,#fff) 0 0/100% 34% no-repeat,
+  conic-gradient(from 165deg at 50% 100%,transparent 0 0,#CFE6FA 0 30deg,transparent 30deg) 0 34%/5.5% 66% repeat-x;}
+.theme-prev[data-theme="ny"] .tp-snow{left:0;top:0;right:0;bottom:0;background:
+  radial-gradient(circle,#fff 0 1.2px,transparent 1.6px) 6% 30%/23% 31%,
+  radial-gradient(circle,#DCEBFB 0 1px,transparent 1.4px) 14% 8%/17% 27%;opacity:.8;}
+.theme-prev[data-theme="ny"] .tp-fir{left:3%;bottom:16%;width:17%;height:34%;background:linear-gradient(180deg,#3FA06A,#12482E);-webkit-clip-path:polygon(50% 0,72% 34%,60% 34%,84% 66%,68% 66%,100% 100%,0 100%,32% 66%,16% 66%,40% 34%,28% 34%);clip-path:polygon(50% 0,72% 34%,60% 34%,84% 66%,68% 66%,100% 100%,0 100%,32% 66%,16% 66%,40% 34%,28% 34%);}
+@media (max-width:640px){
+  .theme-modal{align-items:flex-end;padding:0;}
+  .theme-sheet{max-width:none;border-radius:20px 20px 0 0;padding:18px 16px 24px;max-height:88vh;}
+  .theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .theme-title{font-size:18px;}
+}

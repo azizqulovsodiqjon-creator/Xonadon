@@ -14,6 +14,7 @@
     document.getElementById('balancePhone').textContent = p.phone || '';
     var balEl = document.getElementById('balanceAmount');
     if(balEl) balEl.textContent = formatUsd(p.balance_cents || 0);
+    syncCreditsFromProfile(p);
     var av = document.getElementById('myAvatar');
     av.textContent = (p.full_name || p.username || 'M').charAt(0).toUpperCase();
     updateNotifBadge();

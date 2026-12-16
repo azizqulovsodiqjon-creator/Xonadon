@@ -303,8 +303,11 @@
   // what hangs from the top is drawn last, so it stays in front of snow and trees
   var order = ['aurora', 'stars', 'drift', 'town', 'trees', 'gifts', 'scene', 'flakes', 'conf', 'goldconf', 'pattern', 'garland', 'ice', 'icepro'];
 
+  var layer = null, css = null, cssReady = false, wanted = false;
   function build(){
-    var layer = document.createElement('div');
+    if(layer || !wanted) return;
+    seed = 7 + n * 13;
+    layer = document.createElement('div');
     layer.className = 'ny-bg';
     layer.setAttribute('aria-hidden', 'true');
     layer.innerHTML = order.filter(function(k){ return parts.indexOf(k) > -1; }).map(function(k){ return draw[k](); }).join('');
@@ -312,17 +315,34 @@
     document.body.insertBefore(layer, document.body.firstChild);
     if(opt.side) sideScene();
   }
-
-  if(opt.night && !document.body.classList.contains('dark')){
-    document.body.classList.add('dark');
-    var moon = document.getElementById('darkToggle');
-    if(moon) moon.classList.add('mode-active');
+  function on(){
+    wanted = true;
+    if(opt.night && !document.body.classList.contains('dark')){
+      document.body.classList.add('dark');
+      var moon = document.getElementById('darkToggle');
+      if(moon) moon.classList.add('mode-active');
+    }
+    if(cssReady){ build(); return; }
+    if(css) return;
+    // the picture is built only once its styles are there, so nothing flashes on the page
+    css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = me.getAttribute('data-css');
+    css.onload = function(){ cssReady = true; build(); };
+    document.head.appendChild(css);
   }
+  function off(){
+    wanted = false;
+    if(layer){ layer.parentNode.removeChild(layer); layer = null; }
+    var side = document.querySelector('.ny-side');
+    if(side) side.parentNode.removeChild(side);
+    document.body.removeAttribute('data-ny');
+  }
+  // the design picker (19-theme.js) offers this look as one of its choices
+  window.nyTheme = {on: on, off: off};
 
-  // the picture is built only once its styles are there, so nothing flashes on the page
-  var css = document.createElement('link');
-  css.rel = 'stylesheet';
-  css.href = me.getAttribute('data-css');
-  css.onload = build;
-  document.head.appendChild(css);
+  // a visitor who picked another look in the design picker keeps it
+  var picked = null;
+  try { picked = localStorage.getItem('jj_theme'); } catch(e){}
+  if(m || !picked || picked === 'ny') on();
 })();
