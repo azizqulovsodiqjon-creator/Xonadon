@@ -93,5 +93,8 @@
 
   var btn = document.getElementById('themeBtn');
   if(btn) btn.addEventListener('click', open);
+  // the same picker from the profile menu
+  var navBtn = document.getElementById('themeNavBtn');
+  if(navBtn) navBtn.addEventListener('click', open);
   window.siteTheme = {open: open, apply: function(id){ if(known(id)) apply(id, true); }, current: current};
 })();
