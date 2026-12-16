@@ -5,86 +5,187 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>Kartaga o'tkazish — Jizzax-Joy</title>
-<meta name="theme-color" content="#0B3D91">
+<meta name="theme-color" content="#070F26">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{--navy:#0B3D91;--ink:#1d2433;--muted:#5b6475;--line:#e3e6ec;--bg:#f3f4f6;--ok:#1a8f4c;}
+  /* The site's night colours: order on the left, card and receipt on the right. */
+  :root{--bg:#070F26;--panel:rgba(15,29,63,.82);--well:#0A1530;--ink:#F2F5FB;--soft:#C6D2EA;--muted:#9FB0CF;--line:rgba(242,245,251,.12);--blue:#2F6BFF;--blue-soft:#7BA4FF;--gold:#E8CB6A;--ok:#5BD08F;--err:#FF8A7A;}
   *{box-sizing:border-box;}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:Onest,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;}
-  header{background:var(--navy);color:#fff;}
-  .bar{max-width:560px;margin:0 auto;padding:16px;}
-  .bar a{color:#fff;text-decoration:none;font-weight:700;}
-  main{max-width:560px;margin:0 auto;padding:20px 16px 40px;}
-  h1{font-size:22px;margin:0 0 4px;}
-  .sub{color:var(--muted);margin:0 0 16px;font-size:15px;}
-  .box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px;}
-  .amount{font-size:30px;font-weight:800;}
-  .card{font-size:24px;font-weight:800;letter-spacing:.06em;word-spacing:.15em;margin:6px 0;user-select:all;}
-  .muted{color:var(--muted);font-size:14px;}
-  button,.btn{display:inline-block;border:0;border-radius:10px;background:var(--navy);color:#fff;font:inherit;font-weight:700;padding:12px 18px;cursor:pointer;text-decoration:none;}
-  button.alt{background:#e9edf5;color:var(--navy);}
-  input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:8px 0 12px;}
-  ol{margin:0;padding-left:20px;} li{margin-bottom:6px;}
-  .ok{color:var(--ok);font-weight:700;}
-  .err{color:#c0392b;font-weight:700;}
-  .receipt{display:block;max-width:100%;max-height:320px;border-radius:10px;border:1px solid var(--line);margin:0 0 12px;}
-  input[type=file]{padding:10px;background:transparent;}
-  @media (prefers-color-scheme:dark){:root{--ink:#e8ebf2;--muted:#a3abbb;--line:#2b3347;--bg:#12161f;} .box,input{background:#1a2030;color:var(--ink);} button.alt{background:#27304a;color:#cdd8ff;}}
+  html,body{margin:0;padding:0;}
+  body{min-height:100vh;background:radial-gradient(900px 500px at 12% -10%,rgba(47,107,255,.32),transparent 65%),var(--bg);background-attachment:fixed;color:var(--ink);font-family:'Space Grotesk',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;}
+  svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;}
+  a{color:inherit;text-decoration:none;}
+  header{border-bottom:1px solid var(--line);}
+  .bar{max-width:1012px;margin:0 auto;padding:0 16px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;}
+  .logo i{width:32px;height:32px;border-radius:9px;background:linear-gradient(140deg,#3B7BFF,#0B3D91);display:grid;place-items:center;}
+  .logo i svg{width:17px;height:17px;color:#fff;}
+  .safe{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--muted);}
+  main{max-width:1012px;margin:0 auto;padding:30px 16px 48px;display:grid;grid-template-columns:380px minmax(0,1fr);gap:22px;align-items:start;}
+  main.single{grid-template-columns:minmax(0,560px);justify-content:center;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;}
+  .eyebrow{font-size:12px;letter-spacing:.14em;color:var(--blue-soft);font-weight:600;}
+  h1{font-size:25px;line-height:1.2;letter-spacing:-.02em;margin:6px 0 16px;font-weight:700;}
+  .total{font-size:38px;font-weight:700;letter-spacing:-.02em;line-height:1.1;}
+  .total small{font-size:18px;color:var(--muted);font-weight:500;}
+  .incl{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px;font-size:14px;color:var(--soft);}
+  .incl div{display:flex;align-items:center;gap:9px;}
+  .incl svg{color:var(--gold);}
+  .hint{margin-top:18px;border-radius:12px;background:rgba(232,203,106,.1);border:1px solid rgba(232,203,106,.28);color:#F0DC9A;font-size:13px;padding:11px 13px;line-height:1.45;}
+  .fld{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px;}
+  .cardrow{display:flex;align-items:center;gap:10px;min-height:62px;border-radius:14px;background:var(--well);border:1px solid rgba(242,245,251,.14);padding:8px 8px 8px 16px;}
+  .cardrow .num{flex:1;min-width:0;font-size:24px;font-weight:600;letter-spacing:.08em;user-select:all;white-space:nowrap;}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:inherit;font-weight:700;font-size:14px;height:44px;padding:0 16px;cursor:pointer;transition:filter .15s ease;}
+  .btn:hover{filter:brightness(1.1);}
+  .btn.ghost{background:transparent;border:1px solid rgba(242,245,251,.2);color:var(--ink);}
+  .btn.wide{width:100%;height:52px;border-radius:13px;font-size:16px;margin-top:14px;}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;}
+  .mini{border-radius:12px;background:var(--well);border:1px solid var(--line);padding:10px 14px;min-width:0;}
+  .mini span{font-size:12px;color:var(--muted);display:block;}
+  .mini b{font-size:15.5px;overflow-wrap:anywhere;}
+  .hr{height:1px;background:var(--line);margin:20px 0;}
+  .steps{margin:0 0 18px;padding:0;list-style:none;display:grid;gap:9px;counter-reset:s;font-size:13.5px;color:var(--soft);}
+  .steps li{display:flex;gap:10px;counter-increment:s;}
+  .steps li::before{content:counter(s);width:22px;height:22px;border-radius:50%;background:rgba(47,107,255,.22);color:var(--blue-soft);font-weight:700;font-size:12px;display:grid;place-items:center;flex-shrink:0;}
+  .steps b{color:var(--ink);}
+  .drop{display:block;position:relative;border:1.5px dashed rgba(123,164,255,.45);border-radius:14px;background:rgba(10,21,48,.7);padding:20px 14px;text-align:center;color:var(--muted);font-size:13.5px;cursor:pointer;transition:border-color .15s ease,background .15s ease;}
+  .drop:hover,.drop.over{border-color:var(--blue-soft);background:rgba(47,107,255,.1);}
+  .drop .ic{width:42px;height:42px;border-radius:12px;background:rgba(47,107,255,.2);color:var(--blue-soft);display:grid;place-items:center;margin:0 auto 8px;}
+  .drop b{display:block;color:var(--ink);font-size:15px;margin-bottom:2px;overflow-wrap:anywhere;}
+  .drop input{position:absolute;left:50%;bottom:6px;width:1px;height:1px;opacity:0;}
+  .drop img{display:none;max-width:100%;max-height:220px;border-radius:10px;margin:0 auto 10px;}
+  .drop.has img{display:block;}
+  .drop.has .ic{display:none;}
+  input[type=text]{width:100%;height:46px;margin-top:12px;border-radius:12px;border:1px solid rgba(242,245,251,.14);background:var(--well);color:var(--ink);font:inherit;font-size:14px;padding:0 14px;outline:none;}
+  input[type=text]::placeholder{color:#6F82A8;}
+  input[type=text]:focus{border-color:var(--blue-soft);}
+  .msg{border-radius:12px;padding:11px 13px;font-size:14px;font-weight:600;margin-bottom:14px;line-height:1.45;}
+  .msg.ok{background:rgba(91,208,143,.12);border:1px solid rgba(91,208,143,.35);color:var(--ok);}
+  .msg.err{background:rgba(255,138,122,.1);border:1px solid rgba(255,138,122,.35);color:var(--err);}
+  .receipt{display:block;max-width:100%;max-height:320px;border-radius:12px;border:1px solid var(--line);margin:0 0 14px;}
+  .note{margin-top:12px;font-size:12.5px;color:var(--muted);text-align:center;line-height:1.45;}
+  .state{text-align:center;padding:34px 22px;}
+  .state .big{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:0 auto 14px;}
+  .state .big svg{width:30px;height:30px;stroke-width:2.2;}
+  .state.ok .big{background:rgba(91,208,143,.14);color:var(--ok);}
+  .state.err .big{background:rgba(255,138,122,.12);color:var(--err);}
+  .state h1{margin:0 0 6px;}
+  .state p{margin:0 0 18px;color:var(--soft);font-size:15px;}
+  @media (max-width:860px){
+    main{grid-template-columns:minmax(0,1fr);gap:14px;padding:18px 14px 36px;}
+    .panel{padding:18px;border-radius:16px;}
+    .bar{height:56px;}
+    h1{font-size:22px;margin-bottom:12px;}
+    .total{font-size:32px;}
+    .cardrow{flex-wrap:wrap;padding:12px;}
+    .cardrow .num{flex:1 1 100%;font-size:21px;letter-spacing:.05em;text-align:center;}
+    .cardrow .btn{flex:1 1 100%;}
+    .hint{margin-top:14px;}
+  }
+  @media (max-width:380px){.cardrow .num{font-size:18px;}.two{grid-template-columns:1fr;}}
 </style>
 </head>
 <body>
-<header><div class="bar"><a href="/">JIZZAX-JOY</a></div></header>
-<main>
-  <h1>Kartaga o'tkazish</h1>
-  <p class="sub">{{ what }}</p>
+<header><div class="bar">
+  <a class="logo" href="/"><i><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg></i>Jizzax-Joy</a>
+  <span class="safe"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.500-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Xavfsiz to'lov</span>
+</div></header>
 
-  {% if payment.paid %}
-  <div class="box"><p class="ok">To'lov tasdiqlandi. Rahmat!</p>
-    <a class="btn" href="{{ return_url }}">Saytga qaytish</a></div>
-  {% elif payment.rejected_at %}
-  <div class="box"><p class="err">To'lov tasdiqlanmadi: pul tushmagan yoki chek noto'g'ri.</p>
-    <p class="muted">Savolingiz bo'lsa, saytdagi «Xabarlar» bo'limidan adminga yozing.</p>
-    <a class="btn" href="/">Saytga qaytish</a></div>
-  {% else %}
-  <div class="box">
-    <div class="muted">O'tkaziladigan summa</div>
-    <div class="amount">{{ amount }} so'm</div>
-  </div>
-  <div class="box">
-    <div class="muted">{{ bank }} karta raqami</div>
-    <div class="card" id="cardNo">{{ card }}</div>
-    {% if holder %}<div class="muted">Qabul qiluvchi: <b>{{ holder }}</b></div>{% endif %}
-    <p style="margin:12px 0 0"><button class="alt" type="button" onclick="copyCard()" id="copyBtn">Karta raqamini nusxalash</button></p>
-  </div>
-  <div class="box">
-    <ol>
-      <li>Bank ilovangizdan (Click, Payme, TBC, Humo, Uzcard…) shu kartaga <b>aynan {{ amount }} so'm</b> o'tkazing.</li>
-      <li>O'tkazma chekining (kvitansiyasining) skrinshotini oling va pastda yuklang.</li>
-      <li>Admin chekni tekshirib tasdiqlagach, e'loningiz saytga chiqadi. <b>Tasdiqlanmaguncha e'lon joylanmaydi.</b></li>
+{% if payment.paid %}
+<main class="single"><div class="panel state ok">
+  <div class="big"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+  <h1>To'lov tasdiqlandi. Rahmat!</h1>
+  <p>{{ what }} · {{ amount }} so'm</p>
+  <a class="btn" href="{{ return_url }}">Saytga qaytish</a>
+</div></main>
+{% elif payment.rejected_at %}
+<main class="single"><div class="panel state err">
+  <div class="big"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  <h1>To'lov tasdiqlanmadi</h1>
+  <p>To'lov tasdiqlanmadi: pul tushmagan yoki chek noto'g'ri. Savolingiz bo'lsa, saytdagi «Xabarlar» bo'limidan adminga yozing.</p>
+  <a class="btn" href="/">Saytga qaytish</a>
+</div></main>
+{% else %}
+<main>
+  <section class="panel">
+    <div class="eyebrow">BUYURTMA</div>
+    <h1>{{ what }}</h1>
+    <div class="total">{{ amount }} <small>so'm</small></div>
+    <div class="incl">
+      {% for line in includes %}<div><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>{{ line }}</div>{% endfor %}
+    </div>
+    <div class="hint">{% if payment.kind == 'topup' %}Admin chekni tekshirib tasdiqlagach pul balansingizga qo'shiladi.{% else %}Admin chekni tekshirib tasdiqlagach buyurtma bajariladi. <b>Tasdiqlanmaguncha e'lon joylanmaydi.</b>{% endif %}</div>
+  </section>
+
+  <section class="panel">
+    <span class="fld">{{ bank }} karta raqami</span>
+    <div class="cardrow">
+      <span class="num" id="cardNo">{{ card }}</span>
+      <button class="btn" type="button" onclick="copyCard()" id="copyBtn"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>Nusxalash</span></button>
+    </div>
+    <div class="two">
+      {% if holder %}<div class="mini"><span>Qabul qiluvchi</span><b>{{ holder }}</b></div>{% endif %}
+      <div class="mini"><span>Aynan shu summa</span><b>{{ amount }} so'm</b></div>
+    </div>
+    <div class="hr"></div>
+
+    {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
+    {% if sent %}<div class="msg ok">Chek yuborildi. Admin tekshirib tasdiqlagach, buyurtmangiz bajariladi.</div>
+      <img class="receipt" src="{{ payment.receipt }}" alt="Yuborilgan chek">
+    {% else %}
+    <ol class="steps">
+      <li><span>Bank ilovangizdan (Click, Payme, TBC, Uzum…) shu kartaga <b>aynan {{ amount }} so'm</b> o'tkazing.</span></li>
+      <li><span>O'tkazma <b>chekining skrinshotini</b> oling va pastda yuklang.</span></li>
     </ol>
-  </div>
-  <div class="box">
-    {% if error %}<p class="err" style="margin-top:0">{{ error }}</p>{% endif %}
-    {% if sent %}<p class="ok" style="margin-top:0">Chek yuborildi. Admin tekshirib tasdiqlagach, e'loningiz joylanadi.</p>
-      <img class="receipt" src="{{ payment.receipt }}" alt="Yuborilgan chek">{% endif %}
-    <form method="post" enctype="multipart/form-data">{% csrf_token %}
-      <label for="receipt" class="muted">To'lov cheki (rasm yoki skrinshot){% if sent %} — boshqasini yuklash ixtiyoriy{% endif %}</label>
-      <input id="receipt" name="receipt" type="file" accept="image/*" {% if not sent %}required{% endif %}>
-      <label for="note" class="muted">Izoh (ixtiyoriy): o'tkazgan karta egasining ismi yoki oxirgi 4 raqami</label>
-      <input id="note" name="payer_note" maxlength="100" value="{{ payment.payer_note }}">
-      <button type="submit">{% if sent %}Yangilash{% else %}Chekni yuborish{% endif %}</button>
-      <a class="btn alt" style="background:#e9edf5;color:var(--navy);margin-left:6px" href="{{ return_url }}">Tasdiqlanganini tekshirish</a>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" id="payForm">{% csrf_token %}
+      <label class="drop" id="drop" for="receipt">
+        <img id="preview" alt="">
+        <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg></span>
+        <b id="dropTitle">{% if sent %}Boshqa chek yuklash (ixtiyoriy){% else %}Chek rasmini yuklang{% endif %}</b>
+        <span id="dropSub">Bosing yoki rasmni shu yerga tashlang · JPG yoki PNG</span>
+        <input id="receipt" name="receipt" type="file" accept="image/*" {% if not sent %}required{% endif %}>
+      </label>
+      <input type="text" id="note" name="payer_note" maxlength="100" value="{{ payment.payer_note }}" placeholder="Izoh: karta egasining ismi yoki oxirgi 4 raqami (ixtiyoriy)" aria-label="Izoh (ixtiyoriy)">
+      <button class="btn wide" type="submit">{% if sent %}Yangilash{% else %}Chekni yuborish{% endif %}</button>
+      {% if sent %}<a class="btn ghost wide" href="{{ return_url }}">Tasdiqlanganini tekshirish</a>{% endif %}
     </form>
-  </div>
-  {% endif %}
+    <div class="note">Chek yuborilgach shu sahifani yopishingiz mumkin — natija saytdagi «Xabarlar» bo'limiga keladi.</div>
+  </section>
 </main>
+{% endif %}
+
 <script>
 function copyCard(){
-  var t=document.getElementById('cardNo').textContent.replace(/\s/g,'');
-  var b=document.getElementById('copyBtn');
-  function done(){b.textContent='Nusxalandi';}
-  if(navigator.clipboard){navigator.clipboard.writeText(t).then(done,done);}else{done();}
+  var t = document.getElementById('cardNo').textContent.replace(/\s/g, '');
+  var label = document.querySelector('#copyBtn span');
+  function done(){ label.textContent = 'Nusxalandi'; setTimeout(function(){ label.textContent = 'Nusxalash'; }, 2200); }
+  if(navigator.clipboard){ navigator.clipboard.writeText(t).then(done, done); } else { done(); }
 }
+(function(){
+  var drop = document.getElementById('drop'), input = document.getElementById('receipt');
+  if(!drop || !input) return;
+  function show(){
+    var f = input.files && input.files[0];
+    if(!f) return;
+    document.getElementById('dropTitle').textContent = f.name;
+    document.getElementById('dropSub').textContent = "Tanlandi. Boshqasini tanlash uchun bosing.";
+    var img = document.getElementById('preview');
+    if(window.URL && /^image\//.test(f.type)){ img.src = URL.createObjectURL(f); drop.classList.add('has'); }
+  }
+  input.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach(function(n){ drop.addEventListener(n, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function(n){ drop.addEventListener(n, function(e){ e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function(e){
+    if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length){
+      try { input.files = e.dataTransfer.files; show(); } catch(err){}
+    }
+  });
+})();
 </script>
 </body>
 </html>
