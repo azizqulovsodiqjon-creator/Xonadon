@@ -97,14 +97,14 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ['id', 'public_id', 'phone', 'email', 'username', 'full_name', 'role', 'balance_cents', 'verified', 'created_at']
+        fields = ['id', 'public_id', 'phone', 'email', 'username', 'full_name', 'role', 'balance_cents', 'top_credits', 'vip_credits', 'verified', 'created_at']
         # balance_cents/verified are only ever changed server-side (Stripe
         # top-up confirmation, or an admin approving a VerificationRequest)
         # - never writable directly through a profile PATCH. public_id is
         # assigned once at creation (see Profile.save()) and never changes.
         # email only comes from a verified Google sign-in - letting users
         # type any email here would let them grab someone else's Google login.
-        read_only_fields = ['balance_cents', 'verified', 'public_id', 'email']
+        read_only_fields = ['balance_cents', 'top_credits', 'vip_credits', 'verified', 'public_id', 'email']
 
 
 class MessageSerializer(serializers.ModelSerializer):

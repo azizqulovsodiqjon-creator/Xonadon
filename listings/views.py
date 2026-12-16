@@ -809,7 +809,7 @@ class ListingViewSet(viewsets.ModelViewSet):
         """vip/top are what people pay for: a plain create/edit may only set
         them while TOP/VIP are free, or when an admin does it - otherwise
         they're dropped (an edit keeps whatever the listing already had)."""
-        if tiers_free() or (request.user and request.user.is_staff):
+        if tiers_free() or (request.user and request.user.is_staff) or getattr(self, '_credit_tier', None):
             return
         if getattr(request.data, '_mutable', None) is False:
             request.data._mutable = True
@@ -821,12 +821,26 @@ class ListingViewSet(viewsets.ModelViewSet):
         if error:
             return error
         self._seller = profile.username
+        # A stored placement from a bought plan pays for TOP/VIP here: it is
+        # taken before the listing is made and given back if making it fails.
+        self._credit_tier = None
+        truthy = (True, 'true', '1', 1)
+        wanted = 'vip' if request.data.get('vip') in truthy else ('top' if request.data.get('top') in truthy else None)
+        if wanted and not tiers_free() and not (request.user and request.user.is_staff) and _take_credit(profile, wanted):
+            self._credit_tier = wanted
         self._guard_tier_flags(request)
         # Free ('regular') listings are created directly here (paid tiers
         # go through Stripe/balance and get linked in
         # _finalize_pending_payment instead) - photos were already
         # uploaded separately before this call, so just attach them now.
-        response = super().create(request, *args, **kwargs)
+        try:
+            response = super().create(request, *args, **kwargs)
+        except Exception:
+            if self._credit_tier:
+                _return_credit(profile, self._credit_tier)
+            raise
+        if response.status_code != 201 and self._credit_tier:
+            _return_credit(profile, self._credit_tier)
         if response.status_code == 201:
             listing = Listing.objects.get(pk=response.data['id'])
             _link_images_to_listing(request.data.get('image_ids'), listing)
@@ -983,6 +997,25 @@ class ListingViewSet(viewsets.ModelViewSet):
         listing = _apply_tier_upgrade(listing, tier)
         return Response({'ok': True, 'listing': ListingSerializer(listing).data})
 
+    @action(detail=True, methods=['post'], permission_classes=[AllowAny], url_path='upgrade-tier/credit')
+    def upgrade_tier_credit(self, request, pk=None):
+        """Upgrade to TOP/VIP with a placement left from a bought plan."""
+        listing = self.get_object()
+        profile, error = _require_profile(request)
+        if error:
+            return error
+        if profile.username != listing.seller:
+            return Response({'ok': False, 'error': "Bu e'lon sizga tegishli emas."}, status=403)
+        tier = str(request.data.get('tier', '')).strip()
+        bad = self._validate_upgrade(listing, tier)
+        if bad:
+            return bad
+        if not _take_credit(profile, tier):
+            return Response({'ok': False, 'error': "Paketingizda bu turdagi joy qolmagan."}, status=402)
+        listing = _apply_tier_upgrade(listing, tier)
+        profile.refresh_from_db()
+        return Response({'ok': True, 'listing': ListingSerializer(listing).data, 'profile': ProfileSerializer(profile).data})
+
     @action(detail=True, methods=['post'], permission_classes=[AllowAny], url_path='upgrade-tier/balance')
     def upgrade_tier_balance(self, request, pk=None):
         """Same upgrade as upgrade_tier_checkout, paid straight out of the
@@ -1006,6 +1039,8 @@ class ListingViewSet(viewsets.ModelViewSet):
         profile.refresh_from_db(fields=['balance_cents'])
         listing = _apply_tier_upgrade(listing, tier)
         _record_payment_event(listing.seller, 'tier_upgrade', tier, amount)
+        _grant_pack(listing.seller, tier)
+        profile.refresh_from_db()
         return Response({'ok': True, 'listing': ListingSerializer(listing).data, 'profile': ProfileSerializer(profile).data})
 
     @action(detail=True, methods=['post'], permission_classes=[IsAdminUser], url_path='mark-sold')
@@ -1816,6 +1851,41 @@ def tiers_free():
     return SiteSetting.get('tiers_free', '0') == '1'
 
 
+# One paid plan is a pack of placements, not a single listing: buying TOP
+# gives 3 TOP + 2 VIP placements, buying VIP gives 5 TOP + 3 VIP. The listing
+# being paid for uses one of them; the rest are kept on the profile
+# (top_credits / vip_credits) and spent later without another payment.
+TIER_PACKS = {'top': {'top': 3, 'vip': 2}, 'vip': {'top': 5, 'vip': 3}}
+CREDIT_FIELD = {'top': 'top_credits', 'vip': 'vip_credits'}
+
+
+def _grant_pack(username, tier):
+    """Called once a TOP/VIP payment has gone through: adds the plan's pack
+    to the buyer, less the one placement the paid listing itself took."""
+    pack = TIER_PACKS.get(tier)
+    if not pack or not username:
+        return
+    add = dict(pack)
+    add[tier] = max(add[tier] - 1, 0)
+    Profile.objects.filter(username=username).update(
+        top_credits=F('top_credits') + add['top'], vip_credits=F('vip_credits') + add['vip'])
+
+
+def _take_credit(profile, tier):
+    """Spend one stored placement. True if there was one (atomic, so two
+    requests at once can't both spend the last one)."""
+    field = CREDIT_FIELD.get(tier)
+    if not field or not profile:
+        return False
+    return Profile.objects.filter(pk=profile.pk, **{field + '__gt': 0}).update(**{field: F(field) - 1}) == 1
+
+
+def _return_credit(profile, tier):
+    field = CREDIT_FIELD.get(tier)
+    if field and profile:
+        Profile.objects.filter(pk=profile.pk).update(**{field: F(field) + 1})
+
+
 def _tier_price_uzs(tier, discount):
     base = settings.LISTING_PRICE_UZS[tier]
     if not discount:
@@ -1898,6 +1968,9 @@ def payment_config(request):
         'uzProviders': {p: uzpay.configured(p) for p in uzpay.PROVIDERS},
         # TOP/VIP are temporarily free - the posting page skips payment
         'tiersFree': tiers_free(),
+        # What one paid plan holds, and what this visitor still has left
+        'packs': TIER_PACKS,
+        'credits': {'top': me.top_credits, 'vip': me.vip_credits} if me else {'top': 0, 'vip': 0},
         'pricesUzs': settings.LISTING_PRICE_UZS,
         # How many listings are CURRENTLY sitting in each tier right now
         # (not lifetime totals) - shown on the tier-picker so a poster can
@@ -2035,6 +2108,7 @@ def _finalize_pending_payment(pending, request=None):
         pending.created_listing = listing
         pending.save(update_fields=['paid', 'created_listing'])
         _record_payment_event(listing.seller, 'tier_upgrade', pending.tier, pending.amount_cents)
+        _grant_pack(listing.seller, pending.tier)
         return listing
     serializer = ListingSerializer(data=pending.payload)
     serializer.is_valid(raise_exception=True)
@@ -2053,6 +2127,7 @@ def _finalize_pending_payment(pending, request=None):
     if discount_id:
         TierDiscount.objects.filter(id=discount_id, used=False).update(used=True, used_at=timezone.now())
     _record_payment_event(listing.seller, 'tier_purchase', pending.tier, pending.amount_cents)
+    _grant_pack(listing.seller, pending.tier)
     return listing
 
 
@@ -2247,6 +2322,8 @@ def create_listing_from_balance(request):
         from django.utils import timezone
         TierDiscount.objects.filter(id=discount.id, used=False).update(used=True, used_at=timezone.now())
     _record_payment_event(listing.seller, 'tier_purchase', tier, amount)
+    _grant_pack(listing.seller, tier)
+    profile.refresh_from_db()
     return Response({'ok': True, 'listing': ListingSerializer(listing).data, 'profile': ProfileSerializer(profile).data})
 
 

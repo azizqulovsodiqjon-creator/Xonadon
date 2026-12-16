@@ -976,6 +976,43 @@ class SessionAuthTests(TestCase):
         self.vali.refresh_from_db()
         self.assertEqual(self.vali.balance_cents, 5000)
 
+    def test_paid_plan_is_a_pack_of_placements(self):
+        # buying TOP from the balance: this listing takes one TOP, 2 TOP + 2 VIP stay
+        self._as(self.ali)
+        resp = self._post('/api/payments/create-listing-from-balance/', {'tier': 'top', 'listing': self._listing_payload()})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual((resp.json()['profile']['top_credits'], resp.json()['profile']['vip_credits']), (2, 2))
+        # a stored placement posts the next VIP listing with no payment
+        balance = Profile.objects.get(pk=self.ali.pk).balance_cents
+        resp = self._post('/api/listings/', dict(self._listing_payload(), vip=True))
+        self.assertEqual(resp.status_code, 201, resp.content)
+        listing = Listing.objects.get(pk=resp.json()['id'])
+        self.assertEqual((listing.vip, listing.posted_tier), (True, 'vip'))
+        self.ali.refresh_from_db()
+        self.assertEqual((self.ali.top_credits, self.ali.vip_credits, self.ali.balance_cents), (2, 1, balance))
+        cfg = self.client.get('/api/payments/config/').json()
+        self.assertEqual(cfg['credits'], {'top': 2, 'vip': 1})
+        self.assertEqual(cfg['packs']['vip'], {'top': 5, 'vip': 3})
+
+    def test_placement_upgrades_a_listing_and_runs_out(self):
+        listing = _make_listing(photos=0)  # seller='ali'
+        self._as(self.ali)
+        resp = self._post(f'/api/listings/{listing.id}/upgrade-tier/credit/', {'tier': 'top'})
+        self.assertEqual(resp.status_code, 402)
+        Profile.objects.filter(pk=self.ali.pk).update(top_credits=1)
+        resp = self._post(f'/api/listings/{listing.id}/upgrade-tier/credit/', {'tier': 'top'})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        listing.refresh_from_db()
+        self.ali.refresh_from_db()
+        self.assertEqual((listing.top, self.ali.top_credits), (True, 0))
+        # nothing left: a plain create asking for TOP is posted as an ordinary listing
+        resp = self._post('/api/listings/', dict(self._listing_payload(), top=True))
+        self.assertEqual(Listing.objects.get(pk=resp.json()['id']).top, False)
+        # and someone else's placements can't be used on this listing
+        Profile.objects.filter(pk=self.vali.pk).update(vip_credits=3)
+        self._as(self.vali)
+        self.assertEqual(self._post(f'/api/listings/{listing.id}/upgrade-tier/credit/', {'tier': 'vip'}).status_code, 403)
+
     def test_messages_belong_to_session_user(self):
         from .models import Message
         Message.objects.create(sender='vali', receiver='bob', text='maxfiy')

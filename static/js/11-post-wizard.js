@@ -235,7 +235,8 @@
       return;
     }
 
-    if(postIsBuyer || !isPaidTier() || paymentInfo.tiersFree){
+    var byCredit = !postIsBuyer && usesCredit();
+    if(postIsBuyer || !isPaidTier() || paymentInfo.tiersFree || byCredit){
       // Regular listings (and every buyer "qidiryapman" listing, always
       // free/oddiy) skip payment entirely - so does TOP/VIP while it's free.
       btn.disabled = true;
@@ -246,9 +247,10 @@
         headers: csrfHeaders({'Content-Type': 'application/json'}),
         body: JSON.stringify(payload)
       }).then(function(r){ return r.json(); }).then(function(newListing){
+        if(byCredit && (newListing.vip || newListing.top)) spendLocalCredit(newListing.vip ? 'vip' : 'top');
         loadListings(function(){
           renderPublic();
-          toast("E'lon joylandi!");
+          toast(byCredit ? "E'lon paketdan joylandi!" : "E'lon joylandi!");
           openDetail(newListing.id, false);
         });
       }).catch(function(err){

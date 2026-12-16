@@ -10,6 +10,16 @@
   var PHRASES = {
     // --- header / toolbar / filters ---
     "Tungi rejim": {RU: "Тёмная тема", EN: "Dark mode"},
+    "Sayt ko'rinishi": {RU: "Оформление сайта", EN: "Site look"},
+    "Sayt ko'rinishini tanlang": {RU: "Выберите оформление сайта", EN: "Choose how the site looks"},
+    "Tanlaganingiz shu zahoti qo'llanadi va shu qurilmada saqlanadi.": {RU: "Выбор применяется сразу и сохраняется на этом устройстве.", EN: "Your choice is applied at once and kept on this device."},
+    "Yangi yil": {RU: "Новый год", EN: "New Year"},
+    "Klassik ko'k": {RU: "Классический синий", EN: "Classic blue"},
+    "Tungi": {RU: "Ночная", EN: "Night"},
+    "Zumrad": {RU: "Изумруд", EN: "Emerald"},
+    "Binafsha": {RU: "Фиолетовая", EN: "Violet"},
+    "Issiq qum": {RU: "Тёплый песок", EN: "Warm sand"},
+    "Tanlangan": {RU: "Выбрано", EN: "Selected"},
     "Qidirish... (nomi, hudud)": {RU: "Поиск... (название, район)", EN: "Search... (name, area)"},
     "Valyuta": {RU: "Валюта", EN: "Currency"},
     "so'm": {RU: "сум", EN: "soum"},
