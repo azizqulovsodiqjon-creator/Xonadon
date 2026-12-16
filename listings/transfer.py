@@ -38,6 +38,18 @@ def _what(payment):
     return TIER_NAMES.get(pending.tier, "E'lon") + ' joylash' if pending else "E'lon"
 
 
+def _includes(payment):
+    """What the payer gets, as short lines for the order summary."""
+    if payment.kind == 'topup' or not payment.pending_listing:
+        return ["Pul hisobingizdagi balansga qo'shiladi", "Balansdan TOP va VIP uchun to'lash mumkin"]
+    from .views import TIER_PACKS
+    tier = payment.pending_listing.tier
+    pack = TIER_PACKS.get(tier)
+    lines = [f"{pack['top']} ta TOP e'lon uchun joy", f"{pack['vip']} ta VIP e'lon uchun joy"] if pack else []
+    lines.append("Bosh sahifaning eng tepasida" if tier == 'vip' else "Oddiy e'lonlardan oldin turadi")
+    return lines
+
+
 def _payer_username(payment):
     """Whose order this is: the seller of the new/upgraded listing, or the
     profile topping up their balance."""
@@ -162,6 +174,7 @@ def transfer_page(request, session_id):
         'payment': payment,
         'what': _what(payment),
         'amount': f'{payment.amount_uzs:,}'.replace(',', ' '),
+        'includes': _includes(payment),
         'card': _card_groups(settings.TRANSFER_CARD_NUMBER),
         'holder': settings.TRANSFER_CARD_HOLDER,
         'bank': settings.TRANSFER_CARD_BANK,
