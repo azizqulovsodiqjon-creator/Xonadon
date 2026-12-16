@@ -591,9 +591,11 @@ class FreeTiersTests(TestCase):
         return self.client.post('/api/listings/', dict(LISTING_PAYLOAD, vip=True), content_type='application/json')
 
     def test_vip_needs_payment_unless_tiers_are_free(self):
+        before = Listing.objects.count()
         resp = self.post_vip()
-        self.assertEqual(resp.status_code, 201)
-        self.assertFalse(Listing.objects.get(pk=resp.json()['id']).vip)  # dropped: not paid for
+        self.assertEqual(resp.status_code, 402)  # not paid for: sent to payment, nothing is posted
+        self.assertTrue(resp.json()['payment_required'])
+        self.assertEqual(Listing.objects.count(), before)
         SiteSetting.put('tiers_free', '1')
         self.assertTrue(self.client.get('/api/payments/config/').json()['tiersFree'])
         resp = self.post_vip()
@@ -926,7 +928,11 @@ class SessionAuthTests(TestCase):
     def test_create_listing_needs_login_and_ignores_vip_and_seller(self):
         self.assertEqual(self._post('/api/listings/', self._listing_payload()).status_code, 401)
         self._as(self.ali)
+        # a paid tier nobody paid for is refused (the page then goes to payment), nothing is posted
         resp = self._post('/api/listings/', self._listing_payload())
+        self.assertEqual(resp.status_code, 402, resp.content)
+        self.assertEqual(Listing.objects.count(), 0)
+        resp = self._post('/api/listings/', self._listing_payload(vip=False, top=False))
         self.assertEqual(resp.status_code, 201, resp.content)
         listing = Listing.objects.get(pk=resp.json()['id'])
         self.assertEqual((listing.seller, listing.vip, listing.top, listing.posted_tier), ('ali', False, False, 'regular'))
@@ -1005,9 +1011,10 @@ class SessionAuthTests(TestCase):
         listing.refresh_from_db()
         self.ali.refresh_from_db()
         self.assertEqual((listing.top, self.ali.top_credits), (True, 0))
-        # nothing left: a plain create asking for TOP is posted as an ordinary listing
+        # nothing left: a plain create asking for TOP is sent to payment, not posted
+        before = Listing.objects.count()
         resp = self._post('/api/listings/', dict(self._listing_payload(), top=True))
-        self.assertEqual(Listing.objects.get(pk=resp.json()['id']).top, False)
+        self.assertEqual((resp.status_code, Listing.objects.count()), (402, before))
         # and someone else's placements can't be used on this listing
         Profile.objects.filter(pk=self.vali.pk).update(vip_credits=3)
         self._as(self.vali)
@@ -1052,5 +1059,5 @@ class SessionAuthTests(TestCase):
 
     def test_html_stripped_from_listing_text(self):
         self._as(self.ali)
-        resp = self._post('/api/listings/', self._listing_payload(title='<img src=x onerror=alert(1)>Uy'))
+        resp = self._post('/api/listings/', self._listing_payload(title='<img src=x onerror=alert(1)>Uy', vip=False, top=False))
         self.assertEqual(Listing.objects.get(pk=resp.json()['id']).title, 'img src=x onerror=alert(1)Uy')

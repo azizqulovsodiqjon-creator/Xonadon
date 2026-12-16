@@ -18,6 +18,13 @@
   // people zoom/pan out to see the whole of Uzbekistan.
   var JIZZAX_BOUNDS = [[39.55, 66.25], [40.75, 68.95]];
   var postTier = 'regular';
+  // while editing: the tier the listing has now. Picking a higher one on the
+  // last step is an upgrade and goes through payment like a new paid listing.
+  var editOrigTier = 'regular';
+  function editUpgradeWanted(){
+    var order = {regular: 0, top: 1, vip: 2};
+    return !!editingListingId && !postIsBuyer && order[postTier] > order[editOrigTier];
+  }
   var editingListingId = null; // set while editing an existing listing (Saqlash instead of pay+post)
 
   function openEditListing(l){
@@ -32,6 +39,7 @@
     postRepair = l.repair || "Ta'mirni tanlang";
     postCondition = l.condition || '';
     postTier = l.vip ? 'vip' : (l.top ? 'top' : 'regular');
+    editOrigTier = postTier;
     postMortgage = !!l.mortgage;
     postIsBuyer = !!l.isWanted;
     // Existing photos are already linked to this listing in the DB -
@@ -69,10 +77,8 @@
     document.getElementById('currencyToggle').querySelectorAll('button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-currency')===postCurrency); });
     document.getElementById('priceRangeCurrencyToggle').querySelectorAll('button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-currency')===postCurrency); });
     document.getElementById('tierToggle').querySelectorAll('button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-tier')===postTier); });
-    document.getElementById('paymentSummary').classList.add('hidden');
-    var editBtn = document.getElementById('finishPostBtn');
-    editBtn.textContent = 'Saqlash';
-    editBtn.disabled = false;
+    document.getElementById('finishPostBtn').disabled = false;
+    updatePaymentSummary();
     showPostStep(3);
   }
 
@@ -211,6 +217,9 @@
     var payload = buildPostPayload();
 
     if(editingListingId){
+      var upgradeTo = editUpgradeWanted() ? postTier : null;
+      // the tier is never changed by saving: a higher one is paid for below
+      delete payload.vip; delete payload.top;
       btn.disabled = true;
       btn.textContent = 'Saqlanmoqda...';
       fetch(API_BASE + editingListingId + '/', {
@@ -218,8 +227,16 @@
         credentials: 'same-origin',
         headers: csrfHeaders({'Content-Type': 'application/json'}),
         body: JSON.stringify(payload)
-      }).then(function(r){ return r.json(); }).then(function(updated){
+      }).then(function(r){ if(!r.ok) throw new Error('save ' + r.status); return r.json(); }).then(function(updated){
         var savedId = editingListingId;
+        if(upgradeTo){
+          // saved; now the tier change, through payment (or the pack / free promo)
+          startTierUpgrade(savedId, upgradeTo, postPayMethod, btn, function(){
+            btn.disabled = false;
+            updatePaymentSummary();
+          });
+          return;
+        }
         editingListingId = null;
         document.getElementById('paymentSummary').classList.remove('hidden');
         loadListings(function(){
@@ -246,7 +263,19 @@
         credentials: 'same-origin',
         headers: csrfHeaders({'Content-Type': 'application/json'}),
         body: JSON.stringify(payload)
-      }).then(function(r){ return r.json(); }).then(function(newListing){
+      }).then(function(r){ return r.json().then(function(d){ return {status: r.status, data: d}; }); }).then(function(res){
+        var newListing = res.data;
+        if(res.status === 402){
+          // the server has no placement left for this tier: pay for it instead
+          forgetCredits(postTier);
+          btn.disabled = false;
+          updatePaymentSummary();
+          if(usesCredit()){ alert("Bu tarif uchun to'lov kerak."); return; }
+          if(postPayMethod === 'card' && !paymentInfo.configured){ alert("To'lov tizimi hali sozlanmagan. Iltimos, keyinroq urinib ko'ring."); return; }
+          submitPostPayload(btn);
+          return;
+        }
+        if(res.status !== 201 || !newListing || !newListing.id) throw new Error('post ' + res.status);
         if(byCredit && (newListing.vip || newListing.top)) spendLocalCredit(newListing.vip ? 'vip' : 'top');
         loadListings(function(){
           renderPublic();

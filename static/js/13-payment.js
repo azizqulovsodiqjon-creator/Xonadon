@@ -47,6 +47,11 @@
     if(p && p.top_credits != null) paymentInfo.credits = {top: p.top_credits || 0, vip: p.vip_credits || 0};
     renderCredits();
   }
+  function forgetCredits(tier){
+    if(paymentInfo.credits) paymentInfo.credits[tier] = 0;
+    if(currentProfile) currentProfile[tier + '_credits'] = 0;
+    renderCredits();
+  }
   function spendLocalCredit(tier){
     if(paymentInfo.credits && paymentInfo.credits[tier] > 0) paymentInfo.credits[tier]--;
     if(currentProfile && currentProfile[tier + '_credits'] > 0) currentProfile[tier + '_credits']--;
@@ -161,6 +166,22 @@
     var tierInfoEl = document.getElementById('tierInfo');
     if(tierInfoEl) tierInfoEl.textContent = tierInfoText(postTier);
     if(!amountEl || !finishBtn) return;
+    // Editing: a tier below the listing's own cannot be picked; the same tier
+    // is a plain save; a higher one is an upgrade and shows the payment block.
+    var order = {regular: 0, top: 1, vip: 2};
+    document.querySelectorAll('#tierToggle button[data-tier]').forEach(function(b){
+      var lower = !!editingListingId && order[b.getAttribute('data-tier')] < order[editOrigTier];
+      b.disabled = lower;
+      b.classList.toggle('tier-off', lower);
+    });
+    var summaryEl = document.getElementById('paymentSummary');
+    if(editingListingId && summaryEl) summaryEl.classList.toggle('hidden', !editUpgradeWanted());
+    if(editingListingId && !editUpgradeWanted()){
+      markTierCardsFree();
+      renderCredits();
+      finishBtn.textContent = 'Saqlash';
+      return;
+    }
     postPayMethod = syncPayMethodToggle(methodToggle, postPayMethod);
     syncTopUpMethod();
     var noteEl = document.getElementById('paymentNote');
@@ -214,6 +235,17 @@
         finishBtn.textContent = PAY_METHOD_NAMES[postPayMethod] + " orqali to'lash va joylash";
       } else {
         finishBtn.textContent = "To'lov qilish va joylash";
+      }
+    } else {
+      var tierName = postTier === 'vip' ? 'VIP' : 'TOP';
+      if(paymentInfo.tiersFree){
+        finishBtn.textContent = 'Saqlash va ' + tierName + "'ga o'tkazish";
+      } else if(usesCredit()){
+        finishBtn.textContent = "Saqlash va paketdan " + tierName + "'ga o'tkazish";
+      } else if(postPayMethod === 'balance'){
+        finishBtn.textContent = "Saqlash va balansdan to'lash";
+      } else {
+        finishBtn.textContent = "Saqlash va to'lovga o'tish";
       }
     }
   }

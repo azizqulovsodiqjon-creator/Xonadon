@@ -10,6 +10,8 @@
   var PHRASES = {
     // --- header / toolbar / filters ---
     "Tungi rejim": {RU: "Тёмная тема", EN: "Dark mode"},
+    "Saqlash va to'lovga o'tish": {RU: "Сохранить и перейти к оплате", EN: "Save and go to payment"},
+    "Saqlash va balansdan to'lash": {RU: "Сохранить и оплатить с баланса", EN: "Save and pay from balance"},
     "Sayt ko'rinishi": {RU: "Оформление сайта", EN: "Site look"},
     "Sayt ko'rinishini tanlang": {RU: "Выберите оформление сайта", EN: "Choose how the site looks"},
     "Tanlaganingiz shu zahoti qo'llanadi va shu qurilmada saqlanadi.": {RU: "Выбор применяется сразу и сохраняется на этом устройстве.", EN: "Your choice is applied at once and kept on this device."},

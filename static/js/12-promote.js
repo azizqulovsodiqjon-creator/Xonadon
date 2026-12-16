@@ -15,6 +15,62 @@
     }
     return labels[tier] + ' — ' + (cents != null ? formatUsd(cents) : '—');
   }
+  // Moves a live listing to a higher tier: free promo, a stored placement,
+  // the balance, or off to the payment page. onFail() runs when nothing happened.
+  function startTierUpgrade(listingId, tier, payMethod, btn, onFail){
+    var name = tier === 'vip' ? 'VIP' : 'TOP';
+    var seller = document.getElementById('profileUsername').textContent.trim();
+    function fail(msg){ alert(msg || "Xato yuz berdi."); if(onFail) onFail(); }
+    function done(text){
+      editingListingId = null;
+      document.getElementById('paymentSummary').classList.remove('hidden');
+      loadListings(function(){ renderPublic(); toast(text); openDetail(listingId, false); });
+    }
+    function post(path, body){
+      return fetch(API_BASE + listingId + '/upgrade-tier/' + path + '/', {
+        method: 'POST', credentials: 'same-origin',
+        headers: csrfHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify(body)
+      }).then(function(r){ return r.json().then(function(d){ return {status: r.status, data: d}; }); });
+    }
+    if(btn){ btn.disabled = true; btn.textContent = 'Yuborilmoqda...'; }
+    if(paymentInfo.tiersFree){
+      post('free', {tier: tier, seller: seller}).then(function(res){
+        if(res.status === 200 && res.data.ok) done("E'lon saqlandi va " + name + "'ga o'tkazildi!");
+        else fail(res.data && res.data.error);
+      }).catch(function(){ fail(); });
+      return;
+    }
+    if(usesCredit(tier)){
+      post('credit', {tier: tier}).then(function(res){
+        if(res.status === 200 && res.data.ok){
+          if(res.data.profile) applyProfile(res.data.profile);
+          done("E'lon saqlandi, paketdan " + name + "'ga o'tkazildi!");
+        } else if(res.status === 402){
+          // no placement left after all: pay for it
+          forgetCredits(tier);
+          startTierUpgrade(listingId, tier, payMethod, btn, onFail);
+        } else fail(res.data && res.data.error);
+      }).catch(function(){ fail(); });
+      return;
+    }
+    if(payMethod === 'balance'){
+      var needed = paymentInfo.prices ? paymentInfo.prices[tier] : null;
+      if(needed != null && myBalanceCents() < needed){ fail("E'lon saqlandi, lekin balansingizda yetarli mablag' yo'q. Boshqa to'lov usulini tanlang."); return; }
+      post('balance', {tier: tier, seller: seller, profile_id: currentProfile ? currentProfile.id : null}).then(function(res){
+        if(res.status === 200 && res.data.ok){
+          if(res.data.profile) applyProfile(res.data.profile);
+          done("E'lon saqlandi, balansdan to'landi va " + name + "'ga o'tkazildi!");
+        } else fail(res.data && res.data.error);
+      }).catch(function(){ fail(); });
+      return;
+    }
+    if(payMethod === 'card' && !paymentInfo.configured){ fail("E'lon saqlandi, lekin to'lov tizimi hali sozlanmagan."); return; }
+    post('checkout', {tier: tier, seller: seller, provider: isUzMethod(payMethod) ? payMethod : ''}).then(function(res){
+      if(res.status === 200 && res.data.ok && res.data.url) window.location.href = res.data.url;  // the payment page
+      else fail((res.data && res.data.error) || "To'lovni boshlashda xato yuz berdi.");
+    }).catch(function(){ fail(); });
+  }
   function renderUpgradeTierBox(l){
     var field = document.getElementById('upgradeTierField');
     var body = document.getElementById('upgradeTierBody');
