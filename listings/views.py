@@ -828,6 +828,12 @@ class ListingViewSet(viewsets.ModelViewSet):
         wanted = 'vip' if request.data.get('vip') in truthy else ('top' if request.data.get('top') in truthy else None)
         if wanted and not tiers_free() and not (request.user and request.user.is_staff) and _take_credit(profile, wanted):
             self._credit_tier = wanted
+        if wanted and not self._credit_tier and not tiers_free() and not (request.user and request.user.is_staff):
+            # Asked for a paid tier with nothing to pay for it: say so, so the
+            # page goes to payment. Posting it as a plain listing instead would
+            # look like "it went up without payment".
+            return Response({'ok': False, 'payment_required': True, 'tier': wanted,
+                             'error': "Bu tarif uchun to'lov kerak."}, status=402)
         self._guard_tier_flags(request)
         # Free ('regular') listings are created directly here (paid tiers
         # go through Stripe/balance and get linked in

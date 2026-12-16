@@ -1492,3 +1492,6 @@ body[data-theme]:not(.dark) .ai-fab,body[data-theme]:not(.dark) .ai-chat-head,bo
   .theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
   .theme-title{font-size:18px;}
 }
+
+/* editing: a tier below the listing's own cannot be picked */
+.tier-cards button.tier-off{opacity:.42;cursor:not-allowed;}
